@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Los Mendoza: ¡Corre que ya son las 12! · La Sultana, Melgar</title>
+  <meta name="description" content="Juego oficial de Fin de Año de la Familia Mendoza en el barrio La Sultana, Melgar. Escoge tu personaje, recoge las 12 uvas y compite por el #1 de 2027." />
+  <meta name="theme-color" content="#0b1026" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎆</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=2" />
+</head>
+<body>
+  <div id="app">
+    <!-- Top compact bar (auto-hidden during active gameplay for zero-scroll 100dvh) -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="badge-live">🎆 2026 → 2027</span>
+        <span class="brand-loc">La Sultana · Melgar</span>
+      </div>
+      <div class="top-actions">
+        <button id="btnRankingTop" class="icon-btn" type="button" aria-label="Ver récords">🏆 Récords</button>
+        <button id="btnMute" class="icon-btn" type="button" aria-label="Sonido">🔊</button>
+      </div>
+    </header>
+
+    <!-- SCREEN 1: MENU & CHARACTER SELECTOR -->
+    <main id="screenMenu" class="screen active">
+      <section class="hero">
+        <p class="hero-kicker">Edición Especial · Familia Mendoza</p>
+        <h1 class="hero-title">¡Corre que ya<br><span>son las 12!</span></h1>
+        <p class="hero-sub">Escoge quién eres, salta con 1 toque, recoge las 12 uvas y esquiva el trancón de Melgar.</p>
+      </section>
+
+      <!-- Difficulty mode selector (Abuela-friendly vs Primos) -->
+      <section class="mode-bar" role="group" aria-label="Modo de juego">
+        <button class="mode-btn active" data-mode="familiar" type="button">
+          <strong>💛 Modo Familiar</strong>
+          <span>Suave + escudo gratis</span>
+        </button>
+        <button class="mode-btn" data-mode="pique" type="button">
+          <strong>🔥 Modo Pique</strong>
+          <span>Rápido · Pa' los primos</span>
+        </button>
+      </section>
+
+      <!-- Selected character spotlight -->
+      <section id="selectedCard" class="spotlight">
+        <img id="spotAvatar" class="spot-avatar" src="" alt="" />
+        <div class="spot-info">
+          <div class="spot-name-row">
+            <h2 id="spotName">Mamá Julieta</h2>
+            <span id="spotRole" class="spot-role">La Mamita</span>
+          </div>
+          <p id="spotTagline" class="spot-tagline"></p>
+          <div id="spotPerk" class="spot-perk"></div>
+        </div>
+      </section>
+
+      <button id="btnPlay" class="cta-play" type="button">
+        🎮 ¡CORRER POR LA SULTANA!
+      </button>
+
+      <!-- 15 Characters grid -->
+      <section class="roster-wrap">
+        <div class="roster-head">
+          <h3>Escoge tu personaje (15 Mendoza)</h3>
+          <span class="roster-hint">Toca tu cara 👇</span>
+        </div>
+        <div id="rosterGrid" class="roster-grid"></div>
+      </section>
+
+      <footer class="viral-credit">
+        🎮 Juego personalizado por <strong>Eduardo Mendoza</strong> · 2027
+      </footer>
+    </main>
+
+    <!-- SCREEN 2: LIVE GAMEPLAY (Zero-scroll 100dvh) -->
+    <section id="screenGame" class="screen screen-game">
+      <div class="hud">
+        <div class="hud-pill hud-score">
+          <span class="hud-lbl">PUNTOS</span>
+          <strong id="hudScore">0</strong>
+        </div>
+        <div class="hud-pill hud-uvas">
+          <span class="hud-lbl">UVAS</span>
+          <strong id="hudUvas">🍇 0 / 12</strong>
+        </div>
+        <div class="hud-pill hud-lives">
+          <span id="hudShield" class="hud-shield">🛡️</span>
+          <button id="btnMuteGame" class="mini-exit" type="button" aria-label="Sonido">🔊</button>
+          <button id="btnBackMenu" class="mini-exit" type="button" aria-label="Salir">✕</button>
+        </div>
+      </div>
+
+      <div id="canvasWrap" class="canvas-wrap">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Zero-layout-shift absolute overlays inside canvas -->
+        <div id="feverBanner" class="fever-banner" aria-live="polite">
+          🎆 ¡FELIZ 2027! · PUNTOS ×2 🎆
+        </div>
+        <div id="waToast" class="wa-toast" aria-live="polite">
+          <span class="wa-dot">💬</span>
+          <div>
+            <strong>WhatsApp · Mamá Julieta</strong>
+            <span id="waToastMsg">¡Dios te bendiga, mijo! 🌹🙏</span>
+          </div>
+        </div>
+        <div id="tapHint" class="tap-hint">
+          <span>👆 TOCA PARA EMPEZAR A CORRER</span>
+          <small>1 toque = Saltar · 2 toques = Doble salto</small>
+        </div>
+      </div>
+
+      <div class="game-footer-controls">
+        <button id="btnJumpBig" class="jump-big-btn" type="button">
+          ⬆️ SALTAR (Toca aquí o en la pantalla)
+        </button>
+      </div>
+    </section>
+
+    <!-- SCREEN 3: STORY-READY GAME OVER / FAMILY LEADERBOARD -->
+    <section id="screenOver" class="screen">
+      <div class="over-card">
+        <div class="over-badge" id="overBadge">🏆 RÉCORD OFICIAL · LOS MENDOZA 2027</div>
+        <img id="overAvatar" class="over-avatar" src="" alt="" />
+        <h2 id="overName" class="over-name"></h2>
+        <p id="overQuote" class="over-quote"></p>
+
+        <div class="over-stats">
+          <div class="stat">
+            <span>Puntaje</span>
+            <strong id="overScore">0</strong>
+          </div>
+          <div class="stat">
+            <span>Uvas 🍇</span>
+            <strong id="overUvas">0</strong>
+          </div>
+          <div class="stat">
+            <span>Récord #1</span>
+            <strong id="overBest">0</strong>
+          </div>
+        </div>
+
+        <div class="over-actions">
+          <button id="btnRetry" class="cta-play" type="button">🔁 Jugar otra vez</button>
+          <button id="btnWhatsApp" class="cta-wa" type="button">📲 Presumir en el grupo de WhatsApp</button>
+          <button id="btnChangeChar" class="cta-ghost" type="button">👥 Cambiar de personaje</button>
+        </div>
+
+        <div class="rank-box">
+          <div class="rank-head">
+            <h3>🏆 Récords — Los Mendoza</h3>
+            <span id="rankSyncStatus" class="sync-pill">En este celular</span>
+          </div>
+          <ol id="rankList" class="rank-list"></ol>
+        </div>
+
+        <div class="viral-credit compact">
+          🎮 Hecho por <strong>Eduardo</strong> · ¿Quieres un juego así para tu familia?
+        </div>
+      </div>
+    </section>
+
+    <!-- MODAL: LEADERBOARD -->
+    <div id="modalRank" class="modal" hidden>
+      <div class="modal-card">
+        <div class="modal-head">
+          <h3>🏆 Tabla Oficial — Los Mendoza</h3>
+          <button id="btnCloseModal" class="mini-exit" type="button">✕</button>
+        </div>
+        <p class="modal-sub">Barrio La Sultana · Melgar · Fin de Año 2026 → 2027</p>
+        <ol id="modalRankList" class="rank-list"></ol>
+        <button id="btnCloseModal2" class="cta-play" type="button" style="margin-top:14px;">Volver</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="characters.js?v=2"></script>
+  <script src="sound.js?v=2"></script>
+  <script src="game.js?v=2"></script>
+</body>
+</html>
