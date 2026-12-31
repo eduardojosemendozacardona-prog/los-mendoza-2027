@@ -128,7 +128,21 @@
     return c;
   }
 
+  const customSpriteImgs = {};
+  const fatalityArtImgs = {};
+  const vfxImgs = {};
+  window.MENDOZA_FATALITY_ARTS = fatalityArtImgs;
+  window.MENDOZA_VFX_IMGS = vfxImgs;
+
+  ["spark", "fire", "lightning", "slash", "block", "dust"].forEach((k) => {
+    const im = new Image();
+    im.src = `assets/fx/vfx_${k}.jpg`;
+    vfxImgs[k] = im;
+  });
+
   function getFighterSprite(fighter) {
+    const custom = customSpriteImgs[fighter.id];
+    if (custom && custom.complete && custom.naturalWidth) return custom;
     const base = spriteSheets[fighter.bodyType];
     if (!base || !base.complete || !base.naturalWidth) return null;
     if (!tintedSpriteCache[fighter.id]) {
@@ -152,7 +166,7 @@
     spriteSheets[key] = img;
   });
 
-  // Preload all 15 real family faces & high-res Fatality cut-in portraits!
+  // Preload all 15 real family faces, custom full-body sprites & cinematic Fatality splash art!
   FIGHTERS.forEach((f) => {
     f.hasRealPhoto = true;
     const fImg = new Image();
@@ -163,6 +177,17 @@
     const cImg = new Image();
     cImg.src = f.cutin || f.avatar;
     cutinImgs[f.id] = cImg;
+
+    if (f.customSprite) {
+      const sImg = new Image();
+      sImg.src = f.customSprite;
+      customSpriteImgs[f.id] = sImg;
+    }
+    if (f.fatalityArt) {
+      const aImg = new Image();
+      aImg.src = f.fatalityArt;
+      fatalityArtImgs[f.id] = aImg;
+    }
   });
 
   function showScreen(target) {
@@ -339,6 +364,8 @@
   let embers = [];
   let floaters = [];
   let fireworks = [];
+  let spectators = [];
+  let crowdHypeTimer = 0;
 
   // Input states
   const keys = {};
@@ -483,11 +510,33 @@
     });
   }
 
+  function setupSpectators() {
+    // Pick up to 5 non-fighting family members (prioritizing AAA full-body sprites!) to cheer on the Melgar sidewalk!
+    const pool = FIGHTERS.filter((f) => f.id !== p1Data.id && f.id !== p2Data.id);
+    const prioritized = pool.filter((f) => f.customSprite).concat(pool.filter((f) => !f.customSprite));
+    const spots = [
+      { x: 140,  y: 538, facing: 1,  phase: 0.2 },
+      { x: 345,  y: 536, facing: 1,  phase: 1.4 },
+      { x: 565,  y: 532, facing: 1,  phase: 2.6 },
+      { x: 920,  y: 532, facing: -1, phase: 3.7 },
+      { x: 1145, y: 536, facing: -1, phase: 4.9 }
+    ];
+    spectators = spots.map((sp, i) => ({
+      data: prioritized[i % prioritized.length],
+      x: sp.x,
+      y: sp.y,
+      facing: sp.facing,
+      phase: sp.phase
+    }));
+    crowdHypeTimer = 0.8;
+  }
+
   function startRound() {
     clearAllTimers();
     resetInputs();
     f1 = makeFighter(p1Data, 1);
     f2 = makeFighter(p2Data, 2);
+    setupSpectators();
     projectiles = [];
     beams = [];
     hazards = [];
@@ -697,6 +746,7 @@
 
       hitStop = isUppercut ? 0.1 : (isHeavy ? 0.065 : 0.036);
       shakeTimer = isUppercut ? 0.32 : (isHeavy ? 0.22 : 0.11);
+      if (isHeavy || isUppercut || isSuper) crowdHypeTimer = Math.max(crowdHypeTimer, isUppercut ? 1.5 : 0.95);
 
       // Directional MK crimson & gold impact streaks!
       spawnParticles(defender.x, hitY, "#dc2626", isUppercut ? 24 : (isHeavy ? 15 : 9), 420, attacker.facing);
@@ -1278,6 +1328,7 @@
 
     if (shakeTimer > 0) shakeTimer -= dt;
     if (superFlashTimer > 0) superFlashTimer -= dt;
+    if (crowdHypeTimer > 0) crowdHypeTimer -= dt;
     if (hitStop > 0) {
       hitStop -= dt;
       return;
@@ -1418,204 +1469,136 @@
 
   function drawFighter(f) {
     const sheet = getFighterSprite(f.data);
+    const hasCustom = !!(f.data.customSprite && customSpriteImgs[f.data.id] && customSpriteImgs[f.data.id].complete && customSpriteImgs[f.data.id].naturalWidth);
+    const cellSz = hasCustom ? 320 : SPRITE_CELL;
     const faceImg = faceImgs[f.data.id];
     const frame = getPoseFrame(f);
     const hScale = f.data.heightScale || 0.92;
-    const sz = FIGHTER_DRAW_SIZE * hScale;
+    const sz = (hasCustom ? 344 : FIGHTER_DRAW_SIZE) * hScale;
     const isDown = f.state === "ko" || f.state === "knockdown";
 
     ctx.save();
     ctx.translate(f.x, f.y);
 
-    // Soft radial contact shadow on wet asphalt (scales with real height & wider when lying flat in KO!)
+    // Realistic sunlit concrete contact shadow (wider when lying flat in KO!)
     const shScale = Math.max(0.35, 1 - (FLOOR_Y - f.y) / 360) * hScale;
-    const shRad = (isDown ? 108 : 68) * shScale;
-    const shY = FLOOR_Y - f.y + 6;
-    const shGrad = ctx.createRadialGradient(0, shY, 6, 0, shY, shRad);
-    shGrad.addColorStop(0, "rgba(0, 0, 0, 0.65)");
-    shGrad.addColorStop(0.6, "rgba(0, 0, 0, 0.3)");
-    shGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    const shRad = (isDown ? 124 : 74) * shScale;
+    const shY = FLOOR_Y - f.y + 4;
+    const shGrad = ctx.createRadialGradient(0, shY, 8, 0, shY, shRad);
+    shGrad.addColorStop(0, "rgba(15, 20, 28, 0.56)");
+    shGrad.addColorStop(0.65, "rgba(15, 20, 28, 0.22)");
+    shGrad.addColorStop(1, "rgba(15, 20, 28, 0)");
     ctx.save();
     ctx.translate(0, shY);
-    ctx.scale(1, 0.24);
+    ctx.scale(1, 0.22);
     ctx.fillStyle = shGrad;
     ctx.beginPath();
     ctx.arc(0, 0, shRad, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    // Wet-asphalt reflection
-    if (sheet && !isDown) {
-      ctx.save();
-      ctx.translate(0, (FLOOR_Y - f.y) * 2 + 12);
-      ctx.scale(f.facing, -0.3);
-      ctx.globalAlpha = 0.15 * shScale;
-      ctx.drawImage(sheet, frame * SPRITE_CELL, 0, SPRITE_CELL, SPRITE_CELL, -sz * 0.5, -sz, sz, sz);
-      ctx.restore();
-    }
-
     ctx.scale(f.facing, 1);
 
     let scaleY = 1, scaleX = 1, offY = 0, rot = 0;
     if (f.state === "idle") {
-      offY = Math.sin(elapsed * 7 + f.side) * 3.5;
-      scaleY = 1 + Math.sin(elapsed * 7 + f.side) * 0.014;
+      offY = Math.sin(elapsed * 7 + f.side) * 3;
+      scaleY = 1 + Math.sin(elapsed * 7 + f.side) * 0.012;
     } else if (f.state === "crouch") {
       scaleY = 0.76; scaleX = 1.08;
     } else if (f.state === "sweep") {
-      scaleY = 0.78; rot = 0.16;
+      scaleY = 0.78; rot = 0.14;
     } else if (f.state === "dizzy") {
-      rot = Math.sin(elapsed * 8) * 0.15;
+      rot = Math.sin(elapsed * 8) * 0.12;
     } else if (f.state === "hurt") {
-      rot = -0.18;
+      rot = -0.14;
     } else if (isDown) {
-      // Real lying-flat KO sprite (frame 6) — ZERO 90-degree standing cutout rotation!
       offY = 6;
     } else if (f.state === "win") {
-      // Grounded heroic Victory pose (frame 7) with subtle triumphant breath
-      offY = Math.sin(elapsed * 5) * 3;
-      scaleY = 1.02 + Math.sin(elapsed * 5) * 0.012;
+      offY = Math.sin(elapsed * 5) * 2.5;
+      scaleY = 1.015 + Math.sin(elapsed * 5) * 0.01;
     }
 
     ctx.translate(0, offY);
     ctx.rotate(rot);
     ctx.scale(scaleX, scaleY);
 
-    // Super aura ONLY when Super >= 100 or firing during normal combat (never during cinematic Fatality!)
+    // Super aura ONLY when Super >= 100 or firing during normal combat
     if ((f.superMeter >= 100 || f.state === "super") && !isDown && phase !== "fatality") {
       const isCast = f.state === "super";
       ctx.save();
       ctx.shadowColor = isCast ? "#fde047" : f.data.color;
-      ctx.shadowBlur = isCast ? 36 : 20;
+      ctx.shadowBlur = isCast ? 34 : 18;
       ctx.strokeStyle = isCast ? "#fde047" : f.data.color;
       ctx.lineWidth = isCast ? 5 : 3;
       ctx.globalAlpha = isCast ? 0.85 : (0.35 + 0.35 * Math.sin(elapsed * 14));
       ctx.beginPath();
-      ctx.ellipse(0, -125 * hScale, (isCast ? 88 : 66) * hScale, (isCast ? 136 : 120) * hScale, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, -140 * hScale, (isCast ? 92 : 68) * hScale, (isCast ? 150 : 132) * hScale, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
-    // Draw palette-swapped MK body sprite
+    // Draw full-body fighter sprite (100% cohesive art for customSprite — ZERO pasted face!)
     if (sheet) {
       ctx.save();
       if (f.state === "hurt") {
-        ctx.filter = "brightness(1.38) sepia(0.38) saturate(1.8) hue-rotate(-25deg)";
+        ctx.filter = "brightness(1.32) sepia(0.32) saturate(1.7) hue-rotate(-20deg)";
       } else if ((f.superMeter >= 100 || f.state === "super") && !isDown && phase !== "fatality") {
         ctx.shadowColor = f.data.color;
-        ctx.shadowBlur = 14;
+        ctx.shadowBlur = 12;
       }
-      ctx.drawImage(sheet, frame * SPRITE_CELL, 0, SPRITE_CELL, SPRITE_CELL, -sz * 0.5, -sz + 8, sz, sz);
+      ctx.drawImage(sheet, frame * cellSz, 0, cellSz, cellSz, -sz * 0.5, -sz + 8, sz, sz);
       ctx.restore();
     }
 
-    // Mount REAL FAMILY FACE onto the fighter's head (with pain/KO facial expressions!)
-    if (faceImg && faceImg.complete && faceImg.naturalWidth > 0) {
-      // Head anchor offsets (relative to sz) per frame so the real face tracks every martial-arts pose!
+    // Fallback face overlay ONLY for fighters not yet upgraded to individual full-body sprite sheets
+    if (!hasCustom && faceImg && faceImg.complete && faceImg.naturalWidth > 0) {
       const HEAD_POS = {
-        0: { x: 0.02,  y: -0.78, s: 0.235, r: 0 },     // idle
-        1: { x: 0.05,  y: -0.77, s: 0.235, r: 0.05 },  // walk
-        2: { x: 0.09,  y: -0.77, s: 0.235, r: 0.07 },  // punch
-        3: { x: -0.02, y: -0.76, s: 0.235, r: -0.08 }, // kick/sweep
-        4: { x: 0.01,  y: -0.80, s: 0.235, r: -0.05 }, // uppercut/super
-        5: { x: -0.11, y: -0.77, s: 0.225, r: -0.16 }, // block/hurt/dizzy (head leans back!)
-        6: { x: -0.37, y: -0.15, s: 0.185, r: -1.35 }, // REAL KO lying flat on back!
-        7: { x: 0.00,  y: -0.79, s: 0.24,  r: 0 }      // REAL Victory pose!
+        0: { x: 0.02,  y: -0.78, s: 0.235, r: 0 },
+        1: { x: 0.05,  y: -0.77, s: 0.235, r: 0.05 },
+        2: { x: 0.09,  y: -0.77, s: 0.235, r: 0.07 },
+        3: { x: -0.02, y: -0.76, s: 0.235, r: -0.08 },
+        4: { x: 0.01,  y: -0.80, s: 0.235, r: -0.05 },
+        5: { x: -0.11, y: -0.77, s: 0.225, r: -0.16 },
+        6: { x: -0.37, y: -0.15, s: 0.185, r: -1.35 },
+        7: { x: 0.00,  y: -0.79, s: 0.24,  r: 0 }
       };
       const hp = HEAD_POS[frame] || HEAD_POS[0];
-      const hx = hp.x * sz;
-      const hy = hp.y * sz + 8;
-      const hs = hp.s * sz;
-
+      const hx = hp.x * sz, hy = hp.y * sz + 8, hs = hp.s * sz;
       ctx.save();
       ctx.translate(hx, hy);
       ctx.rotate(hp.r);
-
-      // Subtle warm glow rim + pain impact tint when hurt/KO
-      if (f.state === "hurt" || f.state === "dizzy") {
-        ctx.filter = "brightness(1.22) sepia(0.35) saturate(2.1) hue-rotate(-22deg)";
-        ctx.translate((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4);
-      } else if (isDown) {
-        ctx.filter = "brightness(0.88) saturate(0.75) contrast(1.1)";
-      }
-
       ctx.drawImage(faceImg, -hs * 0.5, -hs * 0.5, hs, hs);
-      ctx.filter = "none";
-
-      // Dynamic PAIN / DIZZY / KO facial expression overlays!
-      if (f.state === "hurt" || f.state === "dizzy") {
-        // Wincing pain eyes "> <" + open shouting mouth + impact sweat drops
-        ctx.strokeStyle = "#1f0808";
-        ctx.lineWidth = Math.max(2, hs * 0.055);
-        ctx.lineCap = "round";
-        // Left & right wince chevrons
-        const ey = -hs * 0.06;
-        const ex = hs * 0.16;
-        ctx.beginPath();
-        ctx.moveTo(-ex - hs * 0.07, ey - hs * 0.05);
-        ctx.lineTo(-ex + hs * 0.05, ey);
-        ctx.lineTo(-ex - hs * 0.07, ey + hs * 0.05);
-        ctx.moveTo(ex + hs * 0.07, ey - hs * 0.05);
-        ctx.lineTo(ex - hs * 0.05, ey);
-        ctx.lineTo(ex + hs * 0.07, ey + hs * 0.05);
-        ctx.stroke();
-        // Open pain mouth
-        ctx.fillStyle = "#450a0a";
-        ctx.beginPath();
-        ctx.ellipse(0, hs * 0.17, hs * 0.12, hs * 0.085, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = "#fca5a5";
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        // Flying sweat drop
-        ctx.fillStyle = "#bae6fd";
-        ctx.beginPath();
-        ctx.arc(-hs * 0.42, -hs * 0.25, hs * 0.06, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (isDown) {
-        // Classic KO X-X eyes + dizzy spiral cheek mark
-        ctx.strokeStyle = "#1f0808";
-        ctx.lineWidth = Math.max(2.2, hs * 0.055);
-        ctx.lineCap = "round";
-        const ey = -hs * 0.06;
-        [-hs * 0.16, hs * 0.16].forEach((ex) => {
-          const r = hs * 0.065;
-          ctx.beginPath();
-          ctx.moveTo(ex - r, ey - r); ctx.lineTo(ex + r, ey + r);
-          ctx.moveTo(ex + r, ey - r); ctx.lineTo(ex - r, ey + r);
-          ctx.stroke();
-        });
-        // KO open mouth
-        ctx.fillStyle = "#3b0707";
-        ctx.beginPath();
-        ctx.ellipse(0, hs * 0.18, hs * 0.1, hs * 0.075, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
       ctx.restore();
     }
 
-    // Block energy guard arc
+    // AAA Additive Block Shield VFX texture!
     if (f.state === "block") {
-      ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 6;
-      ctx.shadowColor = "#38bdf8";
-      ctx.shadowBlur = 16;
-      ctx.beginPath();
-      ctx.arc(46 * hScale, -135 * hScale, 58 * hScale, -1.1, 1.1);
-      ctx.stroke();
-      ctx.shadowBlur = 0;
+      if (vfxImgs.block && vfxImgs.block.complete && vfxImgs.block.naturalWidth) {
+        ctx.save();
+        ctx.globalCompositeOperation = "screen";
+        ctx.globalAlpha = 0.88;
+        const bsz = 165 * hScale;
+        ctx.drawImage(vfxImgs.block, 36 * hScale - bsz * 0.5, -155 * hScale - bsz * 0.5, bsz, bsz);
+        ctx.restore();
+      } else {
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(46 * hScale, -135 * hScale, 58 * hScale, -1.1, 1.1);
+        ctx.stroke();
+      }
     }
 
     ctx.restore();
 
-    // Orbiting dizzy stars for KO or FINISH HIM! (Hidden during cinematic Fatality for pure MK11 tone)
+    // Orbiting dizzy stars for KO or FINISH HIM! (Hidden during cinematic Fatality)
     if ((f.state === "ko" || f.state === "dizzy") && phase !== "fatality") {
       ctx.save();
       ctx.font = "22px serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       const cx = f.state === "ko" ? f.x - f.facing * 72 * hScale : f.x;
-      const cy = f.state === "ko" ? f.y - 68 * hScale : f.y - 255 * hScale;
+      const cy = f.state === "ko" ? f.y - 68 * hScale : f.y - 285 * hScale;
       for (let i = 0; i < 3; i++) {
         const a = elapsed * 6 + (i * Math.PI * 2) / 3;
         ctx.fillText("💫", cx + Math.cos(a) * 34, cy + Math.sin(a) * 11);
@@ -1625,68 +1608,75 @@
   }
 
   function drawStage(leftWorldX, topWorldY, worldW) {
-    // Seamless dark stormy night sky extension on tall mobile screens (ZERO mirrored double moon & ZERO seam!)
+    // Seamless bright tropical Melgar blue sky extension on tall mobile screens!
     if (topWorldY < 0) {
       const skyGrad = ctx.createLinearGradient(0, topWorldY - 10, 0, 48);
-      skyGrad.addColorStop(0, "#05020a");
-      skyGrad.addColorStop(0.55, "#12091d");
-      skyGrad.addColorStop(1, "#1e1129");
+      skyGrad.addColorStop(0, "#3b82f6");
+      skyGrad.addColorStop(0.55, "#60a5fa");
+      skyGrad.addColorStop(1, "#93c5fd");
       ctx.fillStyle = skyGrad;
       ctx.fillRect(leftWorldX - 20, topWorldY - 20, worldW + 40, -topWorldY + 75);
     }
 
-    // Main AAA Mortal Kombat La Sultana Melgar Arena Backdrop!
+    // Main REAL Sunlit Melgar La Sultana Neighborhood Stage (Mom's house, tree & blue pool!)
     if (stageImg.complete && stageImg.naturalWidth > 0) {
       ctx.drawImage(stageImg, 0, 0, ARENA_W, ARENA_H);
-      // Feather the very top edge smoothly into the extended stormy sky on tall mobile screens
       if (topWorldY < 0) {
-        const seamFade = ctx.createLinearGradient(0, -18, 0, 72);
-        seamFade.addColorStop(0, "rgba(18, 9, 29, 0.96)");
-        seamFade.addColorStop(0.45, "rgba(18, 9, 29, 0.5)");
-        seamFade.addColorStop(1, "rgba(18, 9, 29, 0)");
+        const seamFade = ctx.createLinearGradient(0, -18, 0, 56);
+        seamFade.addColorStop(0, "rgba(147, 197, 253, 0.92)");
+        seamFade.addColorStop(0.5, "rgba(147, 197, 253, 0.35)");
+        seamFade.addColorStop(1, "rgba(147, 197, 253, 0)");
         ctx.fillStyle = seamFade;
-        ctx.fillRect(leftWorldX - 20, -18, worldW + 40, 90);
+        ctx.fillRect(leftWorldX - 20, -18, worldW + 40, 74);
       }
     } else {
-      ctx.fillStyle = "#0e0a16";
+      ctx.fillStyle = "#60a5fa";
       ctx.fillRect(0, 0, ARENA_W, ARENA_H);
     }
 
-    // Subtle warm amber bass glow + floating golden ♪ from the left picó speaker (no debug cyan circle!)
-    const beat = 0.5 + 0.5 * Math.sin(elapsed * 14);
-    const bassGrad = ctx.createRadialGradient(165, 485, 8, 165, 485, 72);
-    bassGrad.addColorStop(0, `rgba(251, 191, 36, ${0.14 + beat * 0.14})`);
-    bassGrad.addColorStop(1, "rgba(251, 191, 36, 0)");
-    ctx.fillStyle = bassGrad;
-    ctx.beginPath();
-    ctx.arc(165, 485, 72, 0, Math.PI * 2);
-    ctx.fill();
+    // Animated Cheering Mendoza Family Spectators along the sunlit Melgar sidewalk!
+    if (spectators.length) {
+      const hype = crowdHypeTimer > 0 || phase === "ko";
+      spectators.forEach((sp) => {
+        const sh = getFighterSprite(sp.data);
+        if (!sh) return;
+        const hasC = !!(sp.data.customSprite && customSpriteImgs[sp.data.id] && customSpriteImgs[sp.data.id].complete && customSpriteImgs[sp.data.id].naturalWidth);
+        const cSz = hasC ? 320 : SPRITE_CELL;
+        const hSc = (sp.data.heightScale || 0.9) * 0.56;
+        const drawSz = (hasC ? 344 : FIGHTER_DRAW_SIZE) * hSc;
+        const bounce = hype
+          ? -Math.abs(Math.sin(elapsed * 12 + sp.phase)) * 14
+          : Math.sin(elapsed * 4.5 + sp.phase) * 2.5;
+        const frameIdx = hype ? 7 : 0; // Raise arms cheering (frame 7) on big hits / KOs!
+        const lookDir = f1 && f2 ? (((f1.x + f2.x) * 0.5) >= sp.x ? 1 : -1) : sp.facing;
 
-    const noteY = 395 - ((elapsed * 32) % 45);
-    ctx.fillStyle = `rgba(253, 224, 71, ${0.65 * (1 - ((elapsed * 32) % 45) / 45)})`;
-    ctx.font = "700 22px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("♪", 172 + Math.sin(elapsed * 5) * 9, noteY);
+        ctx.save();
+        ctx.translate(sp.x, sp.y);
+        // Subtle sidewalk ground shadow
+        ctx.fillStyle = "rgba(15, 20, 28, 0.34)";
+        ctx.beginPath();
+        ctx.ellipse(0, 2, 34 * hSc, 7 * hSc, 0, 0, Math.PI * 2);
+        ctx.fill();
 
-    // Live rising fiery embers from the burning Año Viejo bonfire
-    embers.forEach((e) => {
-      ctx.globalAlpha = Math.max(0, Math.min(1, e.life));
-      ctx.fillStyle = e.life > 0.6 ? "#fde047" : "#f97316";
-      ctx.beginPath();
-      ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
-      ctx.fill();
-    });
-    ctx.globalAlpha = 1;
+        ctx.translate(0, bounce);
+        ctx.scale(lookDir, 1);
+        ctx.globalAlpha = phase === "fatality" ? 0.55 : 0.95;
+        ctx.drawImage(sh, frameIdx * cSz, 0, cSz, cSz, -drawSz * 0.5, -drawSz + 4, drawSz, drawSz);
+        ctx.restore();
+      });
+    }
 
-    // Live New Year fireworks
-    fireworks.forEach((fw) => {
-      ctx.globalAlpha = Math.max(0, fw.life);
-      ctx.fillStyle = fw.color;
-      ctx.beginPath();
-      ctx.arc(fw.x, fw.y, 4, 0, Math.PI * 2);
-      ctx.fill();
-    });
-    ctx.globalAlpha = 1;
+    // Warm tropical sunlight dust motes / celebration sparks on KO
+    if (phase === "ko" || phase === "fatality") {
+      fireworks.forEach((fw) => {
+        ctx.globalAlpha = Math.max(0, fw.life);
+        ctx.fillStyle = fw.color;
+        ctx.beginPath();
+        ctx.arc(fw.x, fw.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+    }
   }
 
   function draw() {
@@ -1819,29 +1809,25 @@
       ctx.restore();
     });
 
-    // Arcade impact starbursts
+    // AAA Additive Screen-Blended VFX Impact Bursts (photoreal sparks, fire & crimson slash!)
     bursts.forEach((b) => {
       ctx.save();
       const pct = 1 - b.life / b.maxLife;
-      const r = b.maxR * (0.45 + 0.65 * pct);
+      const sz = b.maxR * (1.8 + 1.6 * pct);
       ctx.translate(b.x, b.y);
       ctx.rotate(b.rot);
-      ctx.globalAlpha = Math.max(0, b.life / b.maxLife);
-      ctx.fillStyle = b.color;
-      ctx.beginPath();
-      const spikes = 8;
-      for (let i = 0; i < spikes * 2; i++) {
-        const rad = i % 2 === 0 ? r : r * 0.4;
-        const a = (i * Math.PI) / spikes;
-        if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
-        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      ctx.globalCompositeOperation = "screen";
+      ctx.globalAlpha = Math.max(0, Math.min(1, (b.life / b.maxLife) * 1.4));
+      const tex = b.color === "#38bdf8" ? vfxImgs.block
+        : (b.color === "#ef4444" ? vfxImgs.fire : vfxImgs.spark);
+      if (tex && tex.complete && tex.naturalWidth) {
+        ctx.drawImage(tex, -sz * 0.5, -sz * 0.5, sz, sz);
+      } else {
+        ctx.fillStyle = b.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, sz * 0.3, 0, Math.PI * 2);
+        ctx.fill();
       }
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
-      ctx.fill();
       ctx.restore();
     });
 

@@ -229,11 +229,39 @@
   }
 
   function drawWinnerCutIn(ctx, winner, t, midX) {
-    const imgs = window.MENDOZA_CUTIN_IMGS || {};
-    const img = imgs[winner.data.id];
+    const arts = window.MENDOZA_FATALITY_ARTS || {};
+    const splash = arts[winner.data.id];
     const p = Math.min(1, t / 0.34);
     const ease = 1 - Math.pow(1 - p, 3);
-    const fadeOut = t > 1.15 ? Math.max(0, 1 - (t - 1.15) / 0.25) : 1;
+    const fadeOut = t > 1.2 ? Math.max(0, 1 - (t - 1.2) / 0.25) : 1;
+
+    // FULL CINEMATIC SPLASH ART (Street Fighter 6 / MK1 style!) when available
+    if (splash && splash.complete && splash.naturalWidth > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, p * 1.4) * fadeOut;
+      const zoom = 1.0 + t * 0.06;
+      const w = 1180 * zoom;
+      const h = 664 * zoom;
+      ctx.drawImage(splash, midX - w * 0.5, 360 - h * 0.5, w, h);
+      // Subtle dramatic bottom vignette for crisp title readability
+      const vig = ctx.createLinearGradient(0, 420, 0, 640);
+      vig.addColorStop(0, "rgba(0,0,0,0)");
+      vig.addColorStop(1, "rgba(6,4,12,0.88)");
+      ctx.fillStyle = vig;
+      ctx.fillRect(midX - 660, 420, 1320, 220);
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#fde047";
+      ctx.font = "900 26px 'Cinzel', serif";
+      ctx.shadowColor = "rgba(0,0,0,0.95)";
+      ctx.shadowBlur = 12;
+      ctx.fillText(`${winner.data.name.toUpperCase()} · ${winner.data.fatalityName}`, midX, 558);
+      ctx.restore();
+      return;
+    }
+
+    const imgs = window.MENDOZA_CUTIN_IMGS || {};
+    const img = imgs[winner.data.id];
     const bandY = 178;
     const bandH = 264;
     const slideX = (1 - ease) * (-420 * winner.facing);
