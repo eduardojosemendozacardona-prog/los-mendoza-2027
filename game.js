@@ -138,46 +138,31 @@
   }
 
   function getFighterPortraitSrc(fighter) {
-    if (fighter.hasRealPhoto) return fighter.avatar;
-    if (tintedPortraitCache[fighter.id]) return tintedPortraitCache[fighter.id];
-    const base = portraitBaseImgs[fighter.bodyType];
-    if (base && base.complete && base.naturalWidth) {
-      try {
-        const c = buildTintedCanvas(base, fighter.tintRgb, 0.62);
-        const url = c.toDataURL("image/png");
-        tintedPortraitCache[fighter.id] = url;
-        return url;
-      } catch (_) {}
-    }
     return fighter.avatar;
   }
+
+  const faceImgs = {};
+  const cutinImgs = {};
+  window.MENDOZA_FACE_IMGS = faceImgs;
+  window.MENDOZA_CUTIN_IMGS = cutinImgs;
 
   ["abuela", "female", "male", "kid"].forEach((key) => {
     const img = new Image();
     img.src = `assets/sprite_${key}.png`;
     spriteSheets[key] = img;
-
-    const pImg = new Image();
-    pImg.onload = () => {
-      updateMatchupUI();
-      renderRoster();
-    };
-    pImg.src = `assets/portrait_${key}.png`;
-    portraitBaseImgs[key] = pImg;
   });
 
-  // Optional real family photos override
+  // Preload all 15 real family faces & high-res Fatality cut-in portraits!
   FIGHTERS.forEach((f) => {
-    if (REAL_PHOTO_IDS.includes(f.id)) {
-      const real = new Image();
-      real.onload = () => {
-        f.avatar = real.src;
-        f.hasRealPhoto = true;
-        updateMatchupUI();
-        renderRoster();
-      };
-      real.src = `assets/faces/${f.id}.jpg`;
-    }
+    f.hasRealPhoto = true;
+    const fImg = new Image();
+    fImg.onload = () => { updateMatchupUI(); renderRoster(); };
+    fImg.src = f.avatar;
+    faceImgs[f.id] = fImg;
+
+    const cImg = new Image();
+    cImg.src = f.cutin || f.avatar;
+    cutinImgs[f.id] = cImg;
   });
 
   function showScreen(target) {
@@ -685,6 +670,9 @@
       if (isUppercut) SFX.uppercut();
       else if (isSuper && SFX.superHit) SFX.superHit();
       else isHeavy ? SFX.kick(attacker.combo + 1) : SFX.punch(attacker.combo + 1);
+      if ((isHeavy || isUppercut || isSweep || isSuper) && SFX.pain && defender.hp > 0) {
+        SFX.pain(defender.data.voiceGender || "m");
+      }
 
       if (isSweep) {
         // Real MK knockdown flat on the wet asphalt!
@@ -807,6 +795,7 @@
     winner.state = "win";
     const isFlawless = winner.hp >= 100;
     SFX.ko(isFlawless);
+    if (SFX.koScream) SFX.koScream(loser.data.voiceGender || "m");
     scheduleExtra(() => {
       if (running && loser.state === "ko") {
         SFX.knockdown();
@@ -1429,15 +1418,17 @@
 
   function drawFighter(f) {
     const sheet = getFighterSprite(f.data);
+    const faceImg = faceImgs[f.data.id];
     const frame = getPoseFrame(f);
-    const sz = FIGHTER_DRAW_SIZE;
+    const hScale = f.data.heightScale || 0.92;
+    const sz = FIGHTER_DRAW_SIZE * hScale;
     const isDown = f.state === "ko" || f.state === "knockdown";
 
     ctx.save();
     ctx.translate(f.x, f.y);
 
-    // Soft radial contact shadow on wet asphalt (wider when lying flat in real KO pose!)
-    const shScale = Math.max(0.35, 1 - (FLOOR_Y - f.y) / 360);
+    // Soft radial contact shadow on wet asphalt (scales with real height & wider when lying flat in KO!)
+    const shScale = Math.max(0.35, 1 - (FLOOR_Y - f.y) / 360) * hScale;
     const shRad = (isDown ? 108 : 68) * shScale;
     const shY = FLOOR_Y - f.y + 6;
     const shGrad = ctx.createRadialGradient(0, shY, 6, 0, shY, shRad);
@@ -1500,21 +1491,106 @@
       ctx.lineWidth = isCast ? 5 : 3;
       ctx.globalAlpha = isCast ? 0.85 : (0.35 + 0.35 * Math.sin(elapsed * 14));
       ctx.beginPath();
-      ctx.ellipse(0, -125, isCast ? 88 : 66, isCast ? 136 : 120, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, -125 * hScale, (isCast ? 88 : 66) * hScale, (isCast ? 136 : 120) * hScale, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
-    // Draw palette-swapped MK sprite (grounded, NO constant neon sticker outline!)
+    // Draw palette-swapped MK body sprite
     if (sheet) {
       ctx.save();
       if (f.state === "hurt") {
-        ctx.filter = "brightness(1.45) sepia(0.4) saturate(1.8) hue-rotate(-25deg)";
+        ctx.filter = "brightness(1.38) sepia(0.38) saturate(1.8) hue-rotate(-25deg)";
       } else if ((f.superMeter >= 100 || f.state === "super") && !isDown && phase !== "fatality") {
         ctx.shadowColor = f.data.color;
         ctx.shadowBlur = 14;
       }
       ctx.drawImage(sheet, frame * SPRITE_CELL, 0, SPRITE_CELL, SPRITE_CELL, -sz * 0.5, -sz + 8, sz, sz);
+      ctx.restore();
+    }
+
+    // Mount REAL FAMILY FACE onto the fighter's head (with pain/KO facial expressions!)
+    if (faceImg && faceImg.complete && faceImg.naturalWidth > 0) {
+      // Head anchor offsets (relative to sz) per frame so the real face tracks every martial-arts pose!
+      const HEAD_POS = {
+        0: { x: 0.02,  y: -0.78, s: 0.235, r: 0 },     // idle
+        1: { x: 0.05,  y: -0.77, s: 0.235, r: 0.05 },  // walk
+        2: { x: 0.09,  y: -0.77, s: 0.235, r: 0.07 },  // punch
+        3: { x: -0.02, y: -0.76, s: 0.235, r: -0.08 }, // kick/sweep
+        4: { x: 0.01,  y: -0.80, s: 0.235, r: -0.05 }, // uppercut/super
+        5: { x: -0.11, y: -0.77, s: 0.225, r: -0.16 }, // block/hurt/dizzy (head leans back!)
+        6: { x: -0.37, y: -0.15, s: 0.185, r: -1.35 }, // REAL KO lying flat on back!
+        7: { x: 0.00,  y: -0.79, s: 0.24,  r: 0 }      // REAL Victory pose!
+      };
+      const hp = HEAD_POS[frame] || HEAD_POS[0];
+      const hx = hp.x * sz;
+      const hy = hp.y * sz + 8;
+      const hs = hp.s * sz;
+
+      ctx.save();
+      ctx.translate(hx, hy);
+      ctx.rotate(hp.r);
+
+      // Subtle warm glow rim + pain impact tint when hurt/KO
+      if (f.state === "hurt" || f.state === "dizzy") {
+        ctx.filter = "brightness(1.22) sepia(0.35) saturate(2.1) hue-rotate(-22deg)";
+        ctx.translate((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4);
+      } else if (isDown) {
+        ctx.filter = "brightness(0.88) saturate(0.75) contrast(1.1)";
+      }
+
+      ctx.drawImage(faceImg, -hs * 0.5, -hs * 0.5, hs, hs);
+      ctx.filter = "none";
+
+      // Dynamic PAIN / DIZZY / KO facial expression overlays!
+      if (f.state === "hurt" || f.state === "dizzy") {
+        // Wincing pain eyes "> <" + open shouting mouth + impact sweat drops
+        ctx.strokeStyle = "#1f0808";
+        ctx.lineWidth = Math.max(2, hs * 0.055);
+        ctx.lineCap = "round";
+        // Left & right wince chevrons
+        const ey = -hs * 0.06;
+        const ex = hs * 0.16;
+        ctx.beginPath();
+        ctx.moveTo(-ex - hs * 0.07, ey - hs * 0.05);
+        ctx.lineTo(-ex + hs * 0.05, ey);
+        ctx.lineTo(-ex - hs * 0.07, ey + hs * 0.05);
+        ctx.moveTo(ex + hs * 0.07, ey - hs * 0.05);
+        ctx.lineTo(ex - hs * 0.05, ey);
+        ctx.lineTo(ex + hs * 0.07, ey + hs * 0.05);
+        ctx.stroke();
+        // Open pain mouth
+        ctx.fillStyle = "#450a0a";
+        ctx.beginPath();
+        ctx.ellipse(0, hs * 0.17, hs * 0.12, hs * 0.085, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#fca5a5";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        // Flying sweat drop
+        ctx.fillStyle = "#bae6fd";
+        ctx.beginPath();
+        ctx.arc(-hs * 0.42, -hs * 0.25, hs * 0.06, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (isDown) {
+        // Classic KO X-X eyes + dizzy spiral cheek mark
+        ctx.strokeStyle = "#1f0808";
+        ctx.lineWidth = Math.max(2.2, hs * 0.055);
+        ctx.lineCap = "round";
+        const ey = -hs * 0.06;
+        [-hs * 0.16, hs * 0.16].forEach((ex) => {
+          const r = hs * 0.065;
+          ctx.beginPath();
+          ctx.moveTo(ex - r, ey - r); ctx.lineTo(ex + r, ey + r);
+          ctx.moveTo(ex + r, ey - r); ctx.lineTo(ex - r, ey + r);
+          ctx.stroke();
+        });
+        // KO open mouth
+        ctx.fillStyle = "#3b0707";
+        ctx.beginPath();
+        ctx.ellipse(0, hs * 0.18, hs * 0.1, hs * 0.075, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
 
@@ -1525,7 +1601,7 @@
       ctx.shadowColor = "#38bdf8";
       ctx.shadowBlur = 16;
       ctx.beginPath();
-      ctx.arc(46, -135, 58, -1.1, 1.1);
+      ctx.arc(46 * hScale, -135 * hScale, 58 * hScale, -1.1, 1.1);
       ctx.stroke();
       ctx.shadowBlur = 0;
     }
@@ -1538,8 +1614,8 @@
       ctx.font = "22px serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      const cx = f.state === "ko" ? f.x - f.facing * 72 : f.x;
-      const cy = f.state === "ko" ? f.y - 68 : f.y - 255;
+      const cx = f.state === "ko" ? f.x - f.facing * 72 * hScale : f.x;
+      const cy = f.state === "ko" ? f.y - 68 * hScale : f.y - 255 * hScale;
       for (let i = 0; i < 3; i++) {
         const a = elapsed * 6 + (i * Math.PI * 2) / 3;
         ctx.fillText("💫", cx + Math.cos(a) * 34, cy + Math.sin(a) * 11);

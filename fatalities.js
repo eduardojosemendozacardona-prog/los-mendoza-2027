@@ -149,7 +149,10 @@
       active.xrayFired = true;
       loser.hp = 0;
       loser.state = "hurt";
-      if (sfx) sfx.xrayCrack();
+      if (sfx) {
+        sfx.xrayCrack();
+        if (sfx.koScream) sfx.koScream(loser.data.voiceGender || "m");
+      }
       if (callbacks.shake) callbacks.shake(0.65);
       if (callbacks.spawnSparks) {
         callbacks.spawnSparks(loser.x, loser.y - 140, "#dc2626", 52, 520, winner.facing);
@@ -225,6 +228,161 @@
     return { zoomMul: 1.06, focusX: (winner.x + loser.x) * 0.5 };
   }
 
+  function drawWinnerCutIn(ctx, winner, t, midX) {
+    const imgs = window.MENDOZA_CUTIN_IMGS || {};
+    const img = imgs[winner.data.id];
+    const p = Math.min(1, t / 0.34);
+    const ease = 1 - Math.pow(1 - p, 3);
+    const fadeOut = t > 1.15 ? Math.max(0, 1 - (t - 1.15) / 0.25) : 1;
+    const bandY = 178;
+    const bandH = 264;
+    const slideX = (1 - ease) * (-420 * winner.facing);
+
+    ctx.save();
+    ctx.globalAlpha = fadeOut;
+
+    // Dramatic diagonal cinema speed-band in winner's signature color
+    const bg = ctx.createLinearGradient(midX - 540, bandY, midX + 540, bandY + bandH);
+    bg.addColorStop(0, "rgba(6, 4, 12, 0.96)");
+    bg.addColorStop(0.5, winner.data.color + "55");
+    bg.addColorStop(1, "rgba(6, 4, 12, 0.96)");
+    ctx.fillStyle = bg;
+    ctx.fillRect(midX - 660, bandY, 1320, bandH);
+
+    // Glowing gold/crimson speed borders
+    ctx.fillStyle = winner.data.color;
+    ctx.fillRect(midX - 660, bandY, 1320, 5);
+    ctx.fillRect(midX - 660, bandY + bandH - 5, 1320, 5);
+
+    // Dynamic anime/arcade speed lines
+    ctx.strokeStyle = "rgba(255,255,255,0.22)";
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 12; i++) {
+      const ly = bandY + 18 + i * 21;
+      const lx = midX - 520 + ((t * 950 + i * 130) % 920);
+      ctx.beginPath();
+      ctx.moveTo(lx, ly);
+      ctx.lineTo(lx + 110, ly);
+      ctx.stroke();
+    }
+
+    // GIANT REAL PHOTO of the Winner (270px!) with thematic Fatality aura!
+    const px = midX - 245 + slideX;
+    const py = bandY - 10;
+    if (img && img.complete && img.naturalWidth > 0) {
+      ctx.save();
+      ctx.shadowColor = winner.data.color;
+      ctx.shadowBlur = 28;
+      ctx.drawImage(img, px - 135, py, 275, 275);
+      ctx.restore();
+    }
+
+    // Thematic Fatality Emblem / FX prop right beside the giant portrait
+    const ft = winner.data.fatalityType || winner.data.superType;
+    if (ft === "chancla" && FX.chancla.complete && FX.chancla.naturalWidth) {
+      ctx.save();
+      ctx.translate(px + 125, bandY + 65);
+      ctx.rotate(t * 9);
+      ctx.drawImage(FX.chancla, -54, -54, 108, 108);
+      ctx.restore();
+    } else if (ft === "ai" && FX.aiCore.complete && FX.aiCore.naturalWidth) {
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      ctx.translate(px + 125, bandY + 65);
+      ctx.rotate(t * 3);
+      ctx.drawImage(FX.aiCore, -58, -58, 116, 116);
+      ctx.restore();
+    } else if (ft === "bunuelo" && FX.bunuelo.complete && FX.bunuelo.naturalWidth) {
+      ctx.save();
+      ctx.translate(px + 125, bandY + 65);
+      ctx.rotate(t * 4);
+      ctx.drawImage(FX.bunuelo, -52, -52, 104, 104);
+      ctx.restore();
+    }
+
+    // Giant Fatality Banner Typography on right half of the cut-in
+    const tx = midX + 165 - slideX * 0.4;
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#fde047";
+    ctx.font = "900 20px 'Plus Jakarta Sans', sans-serif";
+    ctx.fillText(`${winner.data.emblem || "🩸"} ${winner.data.fatalityTag || winner.data.fatalityName}`, tx, bandY + 72);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "900 44px 'Cinzel', serif";
+    ctx.shadowColor = "rgba(0,0,0,0.95)";
+    ctx.shadowBlur = 14;
+    ctx.fillText(winner.data.name.toUpperCase(), tx, bandY + 132);
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = "#fecaca";
+    ctx.font = "800 20px 'Plus Jakarta Sans', sans-serif";
+    ctx.fillText(winner.data.superQuote, tx, bandY + 178);
+
+    // Height & Role badge
+    ctx.fillStyle = "rgba(0,0,0,0.65)";
+    drawRoundRect(ctx, tx - 140, bandY + 198, 280, 34, 8);
+    ctx.fill();
+    ctx.strokeStyle = winner.data.color;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "#fef08a";
+    ctx.font = "800 14px 'Plus Jakarta Sans', sans-serif";
+    ctx.fillText(`${winner.data.role.toUpperCase()}`, tx, bandY + 220);
+
+    ctx.restore();
+  }
+
+  function drawLoserPanicCard(ctx, winner, loser, t, leftWorldX, worldW) {
+    if (t < 1.65 || t > 4.95) return;
+    const imgs = window.MENDOZA_CUTIN_IMGS || {};
+    const img = imgs[loser.data.id];
+    if (!img || !img.complete || !img.naturalWidth) return;
+
+    const p = Math.min(1, (t - 1.65) / 0.25);
+    const cardW = 166;
+    const cardH = 178;
+    // Place on the loser's outer corner near top-right/top-left so it NEVER blocks center action!
+    const isRight = loser.x >= winner.x;
+    const baseX = isRight ? Math.min(leftWorldX + worldW - cardW - 22, 1088) : Math.max(leftWorldX + 22, 26);
+    const baseY = 128;
+    const shakeX = Math.sin(t * 52) * 3.5;
+    const shakeY = Math.cos(t * 44) * 2.5;
+
+    ctx.save();
+    ctx.globalAlpha = p;
+    ctx.translate(baseX + shakeX, baseY + shakeY);
+
+    // Crimson panic frame
+    ctx.fillStyle = "rgba(32, 4, 8, 0.94)";
+    drawRoundRect(ctx, 0, 0, cardW, cardH, 12);
+    ctx.fill();
+    ctx.strokeStyle = "#ef4444";
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+
+    // Rival's real portrait tinted with dramatic pain/shock glow
+    ctx.save();
+    drawRoundRect(ctx, 6, 6, cardW - 12, cardH - 42, 8);
+    ctx.clip();
+    ctx.filter = "contrast(1.18) saturate(1.25) sepia(0.22) hue-rotate(-18deg)";
+    ctx.drawImage(img, 4, 2, cardW - 8, cardH - 36);
+    ctx.restore();
+
+    // Shock sweat drops + panic comic lines around face
+    ctx.fillStyle = "#bae6fd";
+    ctx.beginPath(); ctx.arc(24, 34, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cardW - 22, 46, 5, 0, Math.PI * 2); ctx.fill();
+
+    // Panic caption strip
+    ctx.fillStyle = "#dc2626";
+    ctx.fillRect(4, cardH - 34, cardW - 8, 28);
+    ctx.fillStyle = "#fef08a";
+    ctx.font = "900 13px 'Plus Jakarta Sans', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(winner.data.panicText || "¡NOOO!", cardW * 0.5, cardH - 15);
+    ctx.restore();
+  }
+
   function drawOverlay(ctx, leftWorldX, topWorldY, worldW, arenaH, floorY) {
     if (!active) return;
     const { t, winner, loser, type } = active;
@@ -237,8 +395,14 @@
       : (t >= 6.8 ? `rgba(52, 4, 10, ${dark})` : `rgba(8, 4, 14, ${dark})`);
     ctx.fillRect(leftWorldX - 40, topWorldY - 40, worldW + 80, arenaH - topWorldY + 120);
 
+    // ================= ACT 1 (0.0s -> 1.4s): GIANT THEMATIC WINNER CUT-IN PORTRAIT! =================
+    if (t < 1.42) {
+      drawWinnerCutIn(ctx, winner, t, midX);
+    }
+
     // ================= ACT 2: 3.6 FULL SECONDS OF BIG, READABLE SET-PIECES (1.4s -> 5.0s) =================
     if (t >= 1.4 && t < 5.0) {
+      drawLoserPanicCard(ctx, winner, loser, t, leftWorldX, worldW);
       const p = Math.min(1, (t - 1.4) / 3.4);
 
       if (type === "whatsapp") {
