@@ -1,5 +1,5 @@
-// Procedural Web Audio API sound engine (0 KB assets, instant mobile response)
-window.MendozaSound = (() => {
+// MENDOZA KOMBAT — Procedural Arcade Fighting Sound Engine (Web Audio API)
+window.KombatSound = (() => {
   let ctx = null;
   let muted = false;
 
@@ -14,7 +14,7 @@ window.MendozaSound = (() => {
     return ctx;
   }
 
-  function tone(freq, dur, type = "triangle", vol = 0.14, slideTo = null, delay = 0) {
+  function tone(freq, dur, type = "triangle", vol = 0.16, slideTo = null, delay = 0) {
     const c = ensure();
     if (!c) return;
     const t0 = c.currentTime + delay;
@@ -24,7 +24,7 @@ window.MendozaSound = (() => {
     osc.frequency.setValueAtTime(freq, t0);
     if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
     gain.gain.setValueAtTime(0.0001, t0);
-    gain.gain.linearRampToValueAtTime(vol, t0 + 0.015);
+    gain.gain.linearRampToValueAtTime(vol, t0 + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     osc.connect(gain);
     gain.connect(c.destination);
@@ -32,41 +32,60 @@ window.MendozaSound = (() => {
     osc.stop(t0 + dur + 0.02);
   }
 
+  function noise(dur, vol = 0.16, freq = 900, delay = 0) {
+    const c = ensure();
+    if (!c) return;
+    const t0 = c.currentTime + delay;
+    const len = Math.floor(c.sampleRate * dur);
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    const flt = c.createBiquadFilter();
+    flt.type = "bandpass";
+    flt.frequency.setValueAtTime(freq, t0);
+    const gain = c.createGain();
+    gain.gain.setValueAtTime(vol, t0);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+    src.connect(flt);
+    flt.connect(gain);
+    gain.connect(c.destination);
+    src.start(t0);
+  }
+
   return {
     isMuted: () => muted,
     toggleMute: () => { muted = !muted; return muted; },
     unlock: () => { ensure(); },
-    jump: (double = false) => {
-      if (double) {
-        tone(420, 0.14, "sine", 0.15, 780);
-      } else {
-        tone(280, 0.13, "triangle", 0.15, 560);
-      }
+    select: () => tone(520, 0.08, "triangle", 0.12, 740),
+    whoosh: () => noise(0.09, 0.12, 1600),
+    punch: () => {
+      tone(150, 0.11, "sawtooth", 0.2, 55);
+      noise(0.08, 0.22, 650);
     },
-    uva: () => {
-      tone(660, 0.09, "sine", 0.13, 880, 0);
-      tone(880, 0.12, "sine", 0.11, 1175, 0.05);
+    kick: () => {
+      tone(120, 0.15, "sawtooth", 0.24, 42);
+      noise(0.11, 0.25, 450);
     },
-    bunuelo: () => {
-      tone(523, 0.08, "triangle", 0.15, 659, 0);
-      tone(784, 0.14, "triangle", 0.14, 1046, 0.06);
+    block: () => {
+      tone(780, 0.07, "square", 0.1, 520);
+      noise(0.05, 0.1, 2400);
     },
-    maleta: () => {
-      [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.12, "triangle", 0.13, null, i * 0.055));
+    jump: () => tone(260, 0.11, "triangle", 0.12, 520),
+    superCast: () => {
+      [330, 440, 554, 659, 880].forEach((f, i) => tone(f, 0.18, "sawtooth", 0.13, f * 1.12, i * 0.045));
     },
-    fever: () => {
-      [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, 0.22, "triangle", 0.15, null, i * 0.07));
+    bell: () => {
+      tone(880, 0.35, "sine", 0.18, 860, 0);
+      tone(1320, 0.35, "triangle", 0.12, 1290, 0.02);
     },
-    shieldBreak: () => {
-      tone(440, 0.18, "sawtooth", 0.1, 220, 0);
-      tone(587, 0.14, "sine", 0.11, 880, 0.08);
-    },
-    hit: () => {
-      tone(190, 0.24, "sawtooth", 0.14, 70, 0);
-      tone(140, 0.28, "triangle", 0.12, 55, 0.07);
-    },
-    gameover: () => {
-      [392, 349, 330, 262].forEach((f, i) => tone(f, 0.2, "triangle", 0.13, null, i * 0.11));
+    ko: () => {
+      tone(160, 0.45, "sawtooth", 0.28, 35, 0);
+      noise(0.35, 0.28, 300, 0);
+      tone(523, 0.18, "triangle", 0.15, null, 0.35);
+      tone(659, 0.18, "triangle", 0.15, null, 0.48);
+      tone(784, 0.35, "triangle", 0.18, null, 0.60);
     }
   };
 })();
