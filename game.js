@@ -713,6 +713,8 @@
     if (blocked) {
       SFX.block();
       defender.vx = attacker.facing * knockX * (isSuper ? 0.55 : 0.4);
+      attacker.vx = -attacker.facing * 90; // pushback: el atacante rebota al ser bloqueado
+      hitStop = Math.max(hitStop, 0.05);
       spawnParticles(defender.x - defender.facing * 28, hitY, "#93c5fd", 10, 240, -attacker.facing);
       spawnBurst(defender.x - defender.facing * 24, hitY, "#38bdf8", 36);
       addFloater(defender.x, defender.y - 220, isSuper ? "¡BLOQUEO SÚPER! 🛡️" : "¡BLOQUEO! 🛡️", "#93c5fd", 26);
@@ -1727,11 +1729,15 @@
     afterimages.forEach((ai) => {
       const sh = getFighterSprite(ai.fighter);
       if (!sh) return;
+      const hasC = !!(ai.fighter && ai.fighter.customSprite);
+      const cSz = hasC ? 320 : SPRITE_CELL;
+      const hSc = (ai.fighter && ai.fighter.heightScale) || 0.92;
+      const dSz = (hasC ? 344 : FIGHTER_DRAW_SIZE) * hSc;
       ctx.save();
       ctx.translate(ai.x, ai.y);
       ctx.scale(ai.facing, 1);
       ctx.globalAlpha = (ai.life / ai.maxLife) * 0.45;
-      ctx.drawImage(sh, ai.frame * SPRITE_CELL, 0, SPRITE_CELL, SPRITE_CELL, -FIGHTER_DRAW_SIZE * 0.5, -FIGHTER_DRAW_SIZE + 8, FIGHTER_DRAW_SIZE, FIGHTER_DRAW_SIZE);
+      ctx.drawImage(sh, ai.frame * cSz, 0, cSz, cSz, -dSz * 0.5, -dSz + 8, dSz, dSz);
       ctx.restore();
     });
 
