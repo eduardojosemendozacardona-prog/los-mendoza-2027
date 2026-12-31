@@ -34,19 +34,20 @@
     sfx_gong:         "assets/audio/sfx_gong.mp3",
     sfx_xray:         "assets/audio/sfx_xray.mp3",
     sfx_fatality_hit: "assets/audio/sfx_fatality_hit.mp3",
-    sfx_thunder:      "assets/audio/sfx_thunder.mp3"
+    sfx_thunder:      "assets/audio/sfx_thunder.mp3",
+    bgm_kombat:       "assets/audio/bgm_kombat.mp3"
   };
 
   const decodedBuffers = {};
   const htmlAudioFallbacks = {};
+  const BGM_BASE_GAIN = 0.62;
   let activeVoiceSource = null;
   let activeHtmlVoice = null;
+  let voiceDelayTimer = null;
+  let bgmSource = null;
+  let bgmHtmlAudio = null;
+  let bgmDuckTimer = null;
   let preloadStarted = false;
-
-  // Lookahead music scheduler state
-  let musicTimer = null;
-  let musicStep = 0;
-  let nextNoteTime = 0;
   let dangerMode = false;
   let musicActive = false;
 
@@ -92,18 +93,22 @@
     const map = window.MENDOZA_INLINE_AUDIO || AUDIO_FILES;
     Object.keys(AUDIO_FILES).forEach((key) => {
       const url = map[key] || AUDIO_FILES[key];
-      // Prepare HTMLAudio fallback immediately (works in both HTTP & file://)
       try {
         const a = new Audio(url);
         a.preload = "auto";
         htmlAudioFallbacks[key] = a;
       } catch (_) {}
-      // Decode into Web Audio Buffer for zero-latency polyphonic playback & pitch variation!
       if (c && typeof fetch === "function") {
         fetch(url)
           .then((r) => (r.ok ? r.arrayBuffer() : null))
           .then((ab) => (ab ? c.decodeAudioData(ab) : null))
-          .then((buf) => { if (buf) decodedBuffers[key] = buf; })
+          .then((buf) => {
+            if (!buf) return;
+            decodedBuffers[key] = buf;
+            if (key === "bgm_kombat" && musicActive && !bgmSource && !muted) {
+              startBgmNode();
+            }
+          })
           .catch(() => {});
       }
     });
@@ -144,7 +149,7 @@
       revReturn.connect(masterComp);
 
       musicGain = ctx.createGain();
-      musicGain.gain.value = 0.72;
+      musicGain.gain.value = BGM_BASE_GAIN;
       musicGain.connect(masterComp);
 
       noiseBuffer = buildSharedNoiseBuffer(ctx, 2.2);
@@ -160,13 +165,24 @@
   }
 
   function duckMusic(durationSec = 0.85, level = 0.22) {
-    if (!ctx || !musicGain) return;
-    const now = ctx.currentTime;
-    try {
-      musicGain.gain.cancelScheduledValues(now);
-      musicGain.gain.setTargetAtTime(level, now, 0.025);
-      musicGain.gain.setTargetAtTime(0.72, now + durationSec, 0.18);
-    } catch (_) {}
+    if (ctx && musicGain) {
+      const now = ctx.currentTime;
+      try {
+        musicGain.gain.cancelScheduledValues(now);
+        musicGain.gain.setTargetAtTime(level, now, 0.025);
+        musicGain.gain.setTargetAtTime(BGM_BASE_GAIN, now + durationSec, 0.18);
+      } catch (_) {}
+    }
+    if (bgmHtmlAudio) {
+      try {
+        bgmHtmlAudio.volume = Math.min(0.52, level);
+        if (bgmDuckTimer) clearTimeout(bgmDuckTimer);
+        bgmDuckTimer = setTimeout(() => {
+          bgmDuckTimer = null;
+          if (bgmHtmlAudio) bgmHtmlAudio.volume = 0.52;
+        }, durationSec * 1000);
+      } catch (_) {}
+    }
   }
 
   function playSample(key, opts = {}) {
@@ -175,6 +191,7 @@
     const { vol = 0.95, rate = 1.0, isVoice = false, delay = 0 } = opts;
 
     if (isVoice) {
+      if (voiceDelayTimer) { clearTimeout(voiceDelayTimer); voiceDelayTimer = null; }
       if (activeVoiceSource) {
         try { activeVoiceSource.stop(); } catch (_) {}
         activeVoiceSource = null;
@@ -213,7 +230,11 @@
         clone.playbackRate = Math.max(0.7, Math.min(1.35, rate));
         if (isVoice) activeHtmlVoice = clone;
         if (delay > 0) {
-          setTimeout(() => { if (!muted) clone.play().catch(() => {}); }, delay * 1000);
+          const tid = setTimeout(() => {
+            if (isVoice && voiceDelayTimer === tid) voiceDelayTimer = null;
+            if (!muted) clone.play().catch(() => {});
+          }, delay * 1000);
+          if (isVoice) voiceDelayTimer = tid;
         } else {
           clone.play().catch(() => {});
         }
@@ -328,90 +349,111 @@
     src.stop(now + dur + 0.022);
   }
 
-  // 90s Mortal Kombat Industrial-Techno Combat Music (25ms Lookahead Scheduler)
-  const BASS_BARS = [
-    [55, 0, 55, 65.4, 55, 0, 73.4, 65.4, 55, 0, 55, 82.4, 73.4, 65.4, 58.3, 55],
-    [55, 0, 55, 65.4, 55, 0, 82.4, 73.4, 65.4, 0, 65.4, 73.4, 82.4, 73.4, 65.4, 58.3],
-    [49, 0, 49, 55, 49, 0, 65.4, 55, 55, 0, 55, 73.4, 82.4, 73.4, 65.4, 55],
-    [55, 55, 0, 65.4, 73.4, 0, 82.4, 73.4, 87.3, 82.4, 73.4, 65.4, 73.4, 65.4, 58.3, 55]
-  ];
-  const LEAD_BARS = [
-    [220, 0, 220, 261.6, 0, 293.7, 261.6, 0, 220, 0, 329.6, 0, 293.7, 261.6, 220, 0],
-    [220, 0, 261.6, 0, 293.7, 329.6, 293.7, 261.6, 246.9, 0, 220, 0, 196, 220, 261.6, 0],
-    [196, 0, 196, 220, 0, 261.6, 246.9, 0, 220, 0, 293.7, 0, 329.6, 293.7, 261.6, 0],
-    [329.6, 0, 293.7, 261.6, 293.7, 0, 329.6, 392, 349.2, 0, 329.6, 293.7, 261.6, 246.9, 220, 0]
-  ];
-
-  function scheduleMusicStep(stepIdx, time) {
-    if (muted || !musicGain) return;
-    const bar = Math.floor(stepIdx / 16) % 4;
-    const s = stepIdx % 16;
-    if (s % 4 === 0 || (bar === 3 && s === 14)) {
-      tone({ freq: 118, freqEnd: 38, dur: 0.11, type: "sine", vol: 0.22, attack: 0.0015, dest: musicGain, atTime: time });
+  // Real Mastered 90s Industrial-Rave Kombat BGM (exact 138 BPM seamless Web Audio loop + clean HTMLAudio swap!)
+  function startBgmNode() {
+    if (!musicActive || muted || !ctx || !musicGain) return;
+    if (bgmSource) return;
+    const buf = decodedBuffers.bgm_kombat;
+    if (buf) {
+      let startOffset = 0.024;
+      const exactLoopLen = (32 * 60) / 138; // 8 bars @ 138 BPM = 13.913s
+      const loopStart = 0.024;
+      const loopEnd = Math.min(buf.duration, loopStart + exactLoopLen);
+      if (bgmHtmlAudio) {
+        try {
+          const cur = bgmHtmlAudio.currentTime || 0;
+          startOffset = loopStart + (cur % exactLoopLen);
+          bgmHtmlAudio.pause();
+          bgmHtmlAudio.currentTime = 0;
+        } catch (_) {}
+        bgmHtmlAudio = null;
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      src.loopStart = loopStart;
+      src.loopEnd = loopEnd;
+      src.playbackRate.value = dangerMode ? 1.07 : 1.0;
+      src.connect(musicGain);
+      src.onended = () => {
+        try { src.disconnect(); } catch (_) {}
+        if (bgmSource === src) bgmSource = null;
+      };
+      bgmSource = src;
+      src.start(ctx.currentTime + 0.02, Math.min(loopEnd - 0.05, startOffset));
+      return;
     }
-    if (s === 4 || s === 12 || (bar === 3 && s === 15)) {
-      filteredNoise({ dur: 0.09, vol: 0.11, filterType: "bandpass", freq: 1950, freqEnd: 950, q: 1.2, wet: 0.14, dest: musicGain, atTime: time });
-    }
-    if (s % 2 === 1) {
-      filteredNoise({ dur: 0.032, vol: 0.04, filterType: "highpass", freq: 6800, q: 0.9, dest: musicGain, atTime: time });
-    }
-    const bass = BASS_BARS[bar][s];
-    if (bass) {
-      tone({ freq: bass, dur: 0.105, type: "sawtooth", vol: 0.13, attack: 0.002, drive: 0.45, lpFreq: dangerMode ? 1250 : 880, lpFreqEnd: 220, lpQ: 4.5, dest: musicGain, atTime: time });
-    }
-    const lead = LEAD_BARS[bar][s];
-    if (lead && (bar % 2 === 1 || dangerMode || s < 8)) {
-      tone({ freq: lead, dur: 0.095, type: "square", vol: 0.05, attack: 0.003, lpFreq: 2200, lpFreqEnd: 900, lpQ: 2.2, wet: 0.16, dest: musicGain, atTime: time });
-    }
-  }
-
-  function musicSchedulerTick() {
-    if (!musicActive || !ctx) return;
-    if (nextNoteTime < ctx.currentTime - 0.5) nextNoteTime = ctx.currentTime + 0.05;
-    const stepDur = dangerMode ? 0.102 : 0.114;
-    while (nextNoteTime < ctx.currentTime + 0.1) {
-      scheduleMusicStep(musicStep, nextNoteTime);
-      nextNoteTime += stepDur;
-      musicStep = (musicStep + 1) % 64;
+    // Fallback while decoding or in file://
+    if (!bgmHtmlAudio && htmlAudioFallbacks.bgm_kombat) {
+      try {
+        bgmHtmlAudio = htmlAudioFallbacks.bgm_kombat.cloneNode(true);
+        bgmHtmlAudio.loop = true;
+        bgmHtmlAudio.muted = muted;
+        bgmHtmlAudio.volume = 0.52;
+        bgmHtmlAudio.playbackRate = dangerMode ? 1.07 : 1.0;
+        bgmHtmlAudio.play().catch(() => {});
+      } catch (_) {}
     }
   }
 
   function startMusic() {
-    if (musicTimer) return;
     const c = ensure();
-    if (!c) return;
     musicActive = true;
-    musicStep = 0;
-    nextNoteTime = c.currentTime + 0.06;
-    if (musicGain) musicGain.gain.setTargetAtTime(0.72, c.currentTime, 0.04);
-    musicTimer = setInterval(musicSchedulerTick, 25);
+    if (c && musicGain) musicGain.gain.setTargetAtTime(BGM_BASE_GAIN, c.currentTime, 0.06);
+    startBgmNode();
   }
 
   function stopMusic() {
     musicActive = false;
-    if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+    if (bgmDuckTimer) { clearTimeout(bgmDuckTimer); bgmDuckTimer = null; }
+    if (bgmSource) {
+      try { bgmSource.stop(); bgmSource.disconnect(); } catch (_) {}
+      bgmSource = null;
+    }
+    if (bgmHtmlAudio) {
+      try { bgmHtmlAudio.pause(); bgmHtmlAudio.currentTime = 0; } catch (_) {}
+      bgmHtmlAudio = null;
+    }
   }
 
   document.addEventListener("visibilitychange", () => {
-    if (!ctx) return;
-    if (document.hidden) ctx.suspend().catch(() => {});
-    else if (!muted) ctx.resume().catch(() => {});
+    if (document.hidden) {
+      if (ctx) ctx.suspend().catch(() => {});
+      if (bgmHtmlAudio) { try { bgmHtmlAudio.pause(); } catch (_) {} }
+    } else {
+      if (ctx && !muted) ctx.resume().catch(() => {});
+      if (bgmHtmlAudio && musicActive && !muted) {
+        try { bgmHtmlAudio.play().catch(() => {}); } catch (_) {}
+      }
+    }
   });
 
   window.KombatSound = {
     unlock() { ensure(); },
     cancelVoice() {
+      if (voiceDelayTimer) { clearTimeout(voiceDelayTimer); voiceDelayTimer = null; }
       if (activeVoiceSource) { try { activeVoiceSource.stop(); } catch (_) {} activeVoiceSource = null; }
       if (activeHtmlVoice) { try { activeHtmlVoice.pause(); activeHtmlVoice.currentTime = 0; } catch (_) {} activeHtmlVoice = null; }
     },
     toggleMute() {
       muted = !muted;
       if (ctx && masterGain) masterGain.gain.setTargetAtTime(muted ? 0 : 0.94, ctx.currentTime, 0.015);
+      if (bgmHtmlAudio) { try { bgmHtmlAudio.muted = muted; } catch (_) {} }
       if (muted) this.cancelVoice();
+      else if (musicActive && !bgmSource && !bgmHtmlAudio) startBgmNode();
       return muted;
     },
     isMuted() { return muted; },
-    setDangerMode(isDanger) { dangerMode = !!isDanger; },
+    setDangerMode(isDanger) {
+      dangerMode = !!isDanger;
+      const r = dangerMode ? 1.07 : 1.0;
+      if (bgmSource && ctx) {
+        try { bgmSource.playbackRate.setTargetAtTime(r, ctx.currentTime, 0.15); } catch (_) {}
+      }
+      if (bgmHtmlAudio) {
+        try { bgmHtmlAudio.playbackRate = r; } catch (_) {}
+      }
+    },
     startMusic,
     stopMusic,
 
