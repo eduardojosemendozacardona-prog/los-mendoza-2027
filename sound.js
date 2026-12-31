@@ -1,91 +1,179 @@
-// MENDOZA KOMBAT — Procedural Arcade Fighting Sound Engine (Web Audio API)
-window.KombatSound = (() => {
+// MENDOZA KOMBAT — Mortal Kombat Arcade Sound, Driving Combat Music & Deep Announcer
+(() => {
   let ctx = null;
   let muted = false;
+  let musicTimer = null;
+  let musicStep = 0;
 
   function ensure() {
-    if (muted) return null;
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return null;
-      ctx = new AC();
+      if (AC) ctx = new AC();
     }
-    if (ctx.state === "suspended") ctx.resume().catch(() => {});
+    if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
     return ctx;
   }
 
-  function tone(freq, dur, type = "triangle", vol = 0.16, slideTo = null, delay = 0) {
+  function tone(freq, dur, type = "sawtooth", vol = 0.14, freqEnd = null, delay = 0) {
+    if (muted) return;
     const c = ensure();
     if (!c) return;
-    const t0 = c.currentTime + delay;
+    const now = c.currentTime + delay;
     const osc = c.createOscillator();
-    const gain = c.createGain();
+    const g = c.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(freq, t0);
-    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
-    gain.gain.setValueAtTime(0.0001, t0);
-    gain.gain.linearRampToValueAtTime(vol, t0 + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    osc.connect(gain);
-    gain.connect(c.destination);
-    osc.start(t0);
-    osc.stop(t0 + dur + 0.02);
+    osc.frequency.setValueAtTime(freq, now);
+    if (freqEnd !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + dur);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(vol, now + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(g).connect(c.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
   }
 
-  function noise(dur, vol = 0.16, freq = 900, delay = 0) {
+  function noise(dur, vol = 0.2, cutoff = 1200, delay = 0) {
+    if (muted) return;
     const c = ensure();
     if (!c) return;
-    const t0 = c.currentTime + delay;
-    const len = Math.floor(c.sampleRate * dur);
+    const now = c.currentTime + delay;
+    const len = Math.max(1, Math.floor(c.sampleRate * dur));
     const buf = c.createBuffer(1, len, c.sampleRate);
     const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
     const src = c.createBufferSource();
     src.buffer = buf;
-    const flt = c.createBiquadFilter();
-    flt.type = "bandpass";
-    flt.frequency.setValueAtTime(freq, t0);
-    const gain = c.createGain();
-    gain.gain.setValueAtTime(vol, t0);
-    gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
-    src.connect(flt);
-    flt.connect(gain);
-    gain.connect(c.destination);
-    src.start(t0);
+    const filt = c.createBiquadFilter();
+    filt.type = "lowpass";
+    filt.frequency.setValueAtTime(cutoff, now);
+    const g = c.createGain();
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    src.connect(filt).connect(g).connect(c.destination);
+    src.start(now);
   }
 
-  return {
+  function cancelVoice() {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      try { window.speechSynthesis.cancel(); } catch (_) {}
+    }
+  }
+
+  function announceVoice(text) {
+    if (muted || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "es-CO";
+      u.rate = 0.82;
+      u.pitch = 0.42;
+      u.volume = 0.9;
+      window.speechSynthesis.speak(u);
+    } catch (_) {}
+  }
+
+  // Driving 90s MK-style dark techno bass & percussion combat loop (138 BPM 16th steps)
+  const BASS_LINE = [110, 110, 130.8, 110, 146.8, 110, 130.8, 98, 110, 110, 130.8, 146.8, 164.8, 146.8, 130.8, 98];
+  function startMusic() {
+    stopMusic();
+    musicStep = 0;
+    musicTimer = setInterval(() => {
+      if (muted || !ctx || ctx.state !== "running") return;
+      const step = musicStep % 16;
+      // Punchy kick on 0, 4, 8, 12
+      if (step % 4 === 0) tone(115, 0.11, "sine", 0.11, 36);
+      // Crisp industrial snare on 4, 12
+      if (step === 4 || step === 12) noise(0.08, 0.08, 2200);
+      // Hi-hat tick on odd steps
+      if (step % 2 === 1) noise(0.03, 0.03, 5500);
+      // Driving MK synth bass riff
+      const note = BASS_LINE[step];
+      if (step % 2 === 0 || step === 11 || step === 15) {
+        tone(note, 0.13, "sawtooth", 0.048, note * 0.98);
+      }
+      musicStep++;
+    }, 115);
+  }
+
+  function stopMusic() {
+    if (musicTimer) {
+      clearInterval(musicTimer);
+      musicTimer = null;
+    }
+  }
+
+  window.KombatSound = {
+    unlock: () => ensure(),
     isMuted: () => muted,
-    toggleMute: () => { muted = !muted; return muted; },
-    unlock: () => { ensure(); },
-    select: () => tone(520, 0.08, "triangle", 0.12, 740),
-    whoosh: () => noise(0.09, 0.12, 1600),
+    cancelVoice,
+    startMusic,
+    stopMusic,
+    toggleMute: () => {
+      muted = !muted;
+      if (muted) cancelVoice();
+      return muted;
+    },
+    select: () => {
+      tone(220, 0.06, "triangle", 0.14, 440);
+      tone(440, 0.08, "square", 0.07, 660, 0.04);
+    },
+    whoosh: () => {
+      noise(0.1, 0.13, 2200);
+      tone(260, 0.09, "sine", 0.07, 90);
+    },
     punch: () => {
-      tone(150, 0.11, "sawtooth", 0.2, 55);
-      noise(0.08, 0.22, 650);
+      noise(0.1, 0.28, 1600);
+      tone(155, 0.12, "triangle", 0.26, 42);
     },
     kick: () => {
-      tone(120, 0.15, "sawtooth", 0.24, 42);
-      noise(0.11, 0.25, 450);
+      noise(0.15, 0.34, 1100);
+      tone(120, 0.16, "sawtooth", 0.24, 34);
+    },
+    uppercut: () => {
+      noise(0.22, 0.42, 2400);
+      tone(220, 0.22, "sawtooth", 0.28, 45);
+      tone(95, 0.28, "triangle", 0.3, 28, 0.03);
+    },
+    toasty: () => {
+      tone(587, 0.09, "triangle", 0.18, 880);
+      tone(880, 0.14, "triangle", 0.16, 1046, 0.08);
     },
     block: () => {
-      tone(780, 0.07, "square", 0.1, 520);
-      noise(0.05, 0.1, 2400);
+      tone(780, 0.06, "square", 0.14, 310);
+      noise(0.06, 0.14, 3200);
     },
-    jump: () => tone(260, 0.11, "triangle", 0.12, 520),
+    jump: () => {
+      tone(180, 0.12, "sine", 0.1, 460);
+    },
+    gong: (voiceText = null) => {
+      tone(110, 0.9, "sawtooth", 0.16, 82);
+      tone(221, 0.75, "triangle", 0.18, 198);
+      tone(334, 0.55, "sine", 0.12, 310);
+      noise(0.25, 0.18, 1800);
+      if (voiceText) announceVoice(voiceText);
+    },
     superCast: () => {
-      [330, 440, 554, 659, 880].forEach((f, i) => tone(f, 0.18, "sawtooth", 0.13, f * 1.12, i * 0.045));
+      tone(180, 0.18, "sawtooth", 0.2, 620);
+      tone(320, 0.25, "square", 0.16, 980, 0.08);
+      noise(0.22, 0.24, 2800, 0.05);
     },
-    bell: () => {
-      tone(880, 0.35, "sine", 0.18, 860, 0);
-      tone(1320, 0.35, "triangle", 0.12, 1290, 0.02);
+    finishHim: () => {
+      tone(75, 0.65, "sawtooth", 0.26, 38);
+      tone(112, 0.55, "triangle", 0.2, 55, 0.08);
+      noise(0.45, 0.3, 600);
+      announceVoice("¡Remátalo!");
+    },
+    fatality: (nameText) => {
+      noise(0.55, 0.45, 900);
+      tone(95, 0.7, "sawtooth", 0.3, 28);
+      tone(140, 0.5, "square", 0.2, 36, 0.12);
+      tone(62, 0.9, "triangle", 0.32, 24, 0.22);
+      announceVoice(nameText || "¡Fatality!");
     },
     ko: () => {
-      tone(160, 0.45, "sawtooth", 0.28, 35, 0);
-      noise(0.35, 0.28, 300, 0);
-      tone(523, 0.18, "triangle", 0.15, null, 0.35);
-      tone(659, 0.18, "triangle", 0.15, null, 0.48);
-      tone(784, 0.35, "triangle", 0.18, null, 0.60);
+      noise(0.32, 0.38, 800);
+      tone(160, 0.45, "sawtooth", 0.25, 38);
+      tone(92, 0.55, "triangle", 0.26, 26, 0.08);
     }
   };
 })();

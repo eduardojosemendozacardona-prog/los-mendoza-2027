@@ -47,14 +47,19 @@
   const arenaWrap = document.getElementById("arenaWrap");
   const canvas = document.getElementById("fightCanvas");
   const ctx = canvas.getContext("2d");
+  const comboP1 = document.getElementById("comboP1");
+  const comboP2 = document.getElementById("comboP2");
   const announceOverlay = document.getElementById("announceOverlay");
   const superCallout = document.getElementById("superCallout");
   const waToast = document.getElementById("waToast");
+  const toastyPop = document.getElementById("toastyPop");
   const btnSuperTouch = document.getElementById("btnSuperTouch");
   const kbP2 = document.getElementById("kbP2");
 
+  const winBadge = document.getElementById("winBadge");
   const winAvatar = document.getElementById("winAvatar");
   const winTitle = document.getElementById("winTitle");
+  const winSub = document.getElementById("winSub");
   const winQuote = document.getElementById("winQuote");
   const winRounds = document.getElementById("winRounds");
   const winCombo = document.getElementById("winCombo");
@@ -66,33 +71,106 @@
 
   // Selection state
   let mode = "cpu"; // "cpu" | "2p"
-  let activeSlot = 1; // 1 or 2
+  let activeSlot = 1;
   let p1Data = FIGHTERS[0]; // Abuela Sergina
   let p2Data = FIGHTERS[3]; // Carlos
-  let avatarImages = {};
 
-  // Safe roundRect helper
-  function drawRoundRect(c, x, y, w, h, r) {
-    const rad = Math.min(r, w / 2, h / 2);
-    c.beginPath();
-    c.moveTo(x + rad, y);
-    c.arcTo(x + w, y, x + w, y + h, rad);
-    c.arcTo(x + w, y + h, x, y + h, rad);
-    c.arcTo(x, y + h, x, y, rad);
-    c.arcTo(x, y, x + w, y, rad);
-    c.closePath();
+  // Preload AAA Mortal Kombat Stage & 4 Digitized Sprite Sheets + Portraits
+  const stageImg = new Image();
+  stageImg.src = "assets/stage_sultana.jpg";
+
+  const SPRITE_CELL = 240;
+  const spriteSheets = {};
+  const portraitBaseImgs = {};
+  const tintedSpriteCache = {};
+  const tintedPortraitCache = {};
+
+  function isSkinOrSilverHair(r, g, b) {
+    // Preserve warm Latino/natural skin tones
+    if (r > 92 && g > 50 && b > 30 && r > g && g > b && (r - b) > 20 && (r - g) < 88) return true;
+    // Preserve white/silver hair & bright hand-wraps
+    const maxC = Math.max(r, g, b);
+    const minC = Math.min(r, g, b);
+    if (maxC > 165 && (maxC - minC) < 28) return true;
+    return false;
   }
 
-  // Preload avatars (zero 404s)
-  FIGHTERS.forEach((f) => {
+  // Authentic UMK3 Palette-Swap: shifts outfit clothing toward fighter.tintRgb while preserving natural skin & hair!
+  function buildTintedCanvas(img, tintRgb, strength = 0.56) {
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const x = c.getContext("2d");
+    x.drawImage(img, 0, 0);
+    if (!tintRgb) return c;
+    try {
+      const id = x.getImageData(0, 0, c.width, c.height);
+      const d = id.data;
+      const [tr, tg, tb] = tintRgb;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 20) continue;
+        const r = d[i], g = d[i + 1], b = d[i + 2];
+        if (isSkinOrSilverHair(r, g, b)) continue;
+        const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        if (lum < 0.08) continue; // keep deep blacks crisp
+        // Blend clothing luminance with fighter signature color
+        const mult = Math.min(1.25, lum * 1.35 + 0.12);
+        d[i]     = Math.min(255, Math.round(r * (1 - strength) + tr * mult * strength));
+        d[i + 1] = Math.min(255, Math.round(g * (1 - strength) + tg * mult * strength));
+        d[i + 2] = Math.min(255, Math.round(b * (1 - strength) + tb * mult * strength));
+      }
+      x.putImageData(id, 0, 0);
+    } catch (_) {
+      // Fallback safely if tainted in local file:// mode
+    }
+    return c;
+  }
+
+  function getFighterSprite(fighter) {
+    const base = spriteSheets[fighter.bodyType];
+    if (!base || !base.complete || !base.naturalWidth) return null;
+    if (!tintedSpriteCache[fighter.id]) {
+      tintedSpriteCache[fighter.id] = buildTintedCanvas(base, fighter.tintRgb, 0.55);
+    }
+    return tintedSpriteCache[fighter.id];
+  }
+
+  function getFighterPortraitSrc(fighter) {
+    if (fighter.hasRealPhoto) return fighter.avatar;
+    if (tintedPortraitCache[fighter.id]) return tintedPortraitCache[fighter.id];
+    const base = portraitBaseImgs[fighter.bodyType];
+    if (base && base.complete && base.naturalWidth) {
+      try {
+        const c = buildTintedCanvas(base, fighter.tintRgb, 0.62);
+        const url = c.toDataURL("image/png");
+        tintedPortraitCache[fighter.id] = url;
+        return url;
+      } catch (_) {}
+    }
+    return fighter.avatar;
+  }
+
+  ["abuela", "female", "male", "kid"].forEach((key) => {
     const img = new Image();
-    img.src = f.avatar;
-    avatarImages[f.id] = img;
+    img.src = `assets/sprite_${key}.png`;
+    spriteSheets[key] = img;
+
+    const pImg = new Image();
+    pImg.onload = () => {
+      updateMatchupUI();
+      renderRoster();
+    };
+    pImg.src = `assets/portrait_${key}.png`;
+    portraitBaseImgs[key] = pImg;
+  });
+
+  // Optional real family photos override
+  FIGHTERS.forEach((f) => {
     if (REAL_PHOTO_IDS.includes(f.id)) {
       const real = new Image();
       real.onload = () => {
         f.avatar = real.src;
-        avatarImages[f.id] = real;
+        f.hasRealPhoto = true;
         updateMatchupUI();
         renderRoster();
       };
@@ -106,18 +184,26 @@
     document.body.classList.toggle("fighting", target === screenFight);
   }
 
+  function applyPortraitStyle(imgEl, fighter) {
+    imgEl.src = getFighterPortraitSrc(fighter);
+    imgEl.style.filter = "none";
+    imgEl.style.borderColor = fighter.color;
+    imgEl.style.boxShadow = `0 0 12px ${fighter.color}66, inset 0 -10px 14px ${fighter.color}55`;
+  }
+
   function updateMatchupUI() {
-    p1Avatar.src = p1Data.avatar;
+    applyPortraitStyle(p1Avatar, p1Data);
     p1Name.textContent = p1Data.name;
-    p1Super.textContent = p1Data.superName;
-    p2Avatar.src = p2Data.avatar;
+    p1Super.textContent = p1Data.fatalityName;
+    applyPortraitStyle(p2Avatar, p2Data);
     p2Name.textContent = p2Data.name;
-    p2Super.textContent = p2Data.superName;
+    p2Super.textContent = p2Data.fatalityName;
     p2Tag.textContent = mode === "2p" ? "JUGADOR 2" : "RIVAL (CPU)";
     slotP1.classList.toggle("active-slot", activeSlot === 1);
     slotP2.classList.toggle("active-slot", activeSlot === 2);
+
     pickPrompt.innerHTML = "";
-    const txt = document.createTextNode("Eligiendo: ");
+    const txt = document.createTextNode("ELIGIENDO: ");
     const sp = document.createElement("span");
     sp.textContent = activeSlot === 1 ? "JUGADOR 1" : (mode === "2p" ? "JUGADOR 2" : "RIVAL (CPU)");
     pickPrompt.append(txt, sp);
@@ -131,6 +217,13 @@
       const isP1 = f.id === p1Data.id;
       const isP2 = f.id === p2Data.id;
       btn.className = "char-tile" + (isP1 ? " is-p1" : "") + (isP2 ? " is-p2" : "");
+      btn.style.boxShadow = `inset 0 -16px 20px -10px ${f.color}44`;
+
+      // Unique MK fighter emblem badge!
+      const emb = document.createElement("span");
+      emb.className = "char-emblem";
+      emb.textContent = f.emblem || "⚔️";
+      btn.appendChild(emb);
 
       if (isP1) {
         const b = document.createElement("span");
@@ -145,7 +238,7 @@
       }
 
       const img = document.createElement("img");
-      img.src = f.avatar;
+      applyPortraitStyle(img, f);
       img.alt = f.name;
       const cn = document.createElement("span");
       cn.className = "cname";
@@ -207,28 +300,32 @@
   btnMute.addEventListener("click", toggleMute);
   btnMuteFight.addEventListener("click", toggleMute);
 
-  // ================= FIGHT ENGINE =================
-  const ARENA_W = 800;
-  const ARENA_H = 440;
-  const FLOOR_Y = 368;
+  // ================= MORTAL KOMBAT 1v1 ENGINE =================
+  const ARENA_W = 1280;
+  const ARENA_H = 720;
+  const FLOOR_Y = 640;
+  const FIGHTER_DRAW_SIZE = 286;
 
   let rafId = null;
   let lastTs = 0;
   let running = false;
-  let phase = "intro"; // "intro" | "fight" | "ko" | "done"
+  let phase = "intro"; // "intro" | "fight" | "finish_him" | "fatality" | "ko"
   let phaseTimer = 0;
   let roundNum = 1;
-  let roundTimer = 60;
+  let roundTimer = 99;
   let hitStop = 0;
   let shakeTimer = 0;
   let superFlashTimer = 0;
+  let fatalityDark = 0;
   let elapsed = 0;
-  let ambientFwTimer = 1.0;
+  let ambientFwTimer = 1.2;
+  let emberTimer = 0;
 
-  // Tracked timers (zero race conditions on exit/restart)
+  // Tracked timers
   let announceTimer = null;
   let superBannerTimer = null;
   let waToastTimer = null;
+  let toastyTimer = null;
   let roundIntroTimer = null;
   let extraTimers = [];
 
@@ -236,7 +333,10 @@
   let p2Wins = 0;
   let matchMaxCombo = 0;
   let matchSupers = 0;
+  let wonByFatality = false;
   let lastWinner = null;
+  let finishWinner = null;
+  let finishLoser = null;
 
   let f1 = null;
   let f2 = null;
@@ -247,13 +347,13 @@
   let afterimages = [];
   let bursts = [];
   let particles = [];
+  let embers = [];
   let floaters = [];
   let fireworks = [];
-  let stars = [];
 
   // Input states
   const keys = {};
-  const touchState = { left: false, right: false, jump: false, block: false, punch: false, kick: false, super: false };
+  const touchState = { left: false, right: false, jump: false, crouch: false, block: false, punch: false, kick: false, super: false };
   const touchConsumed = { jump: false, punch: false, kick: false, super: false };
 
   function resetInputs() {
@@ -267,12 +367,17 @@
     if (announceTimer) { clearTimeout(announceTimer); announceTimer = null; }
     if (superBannerTimer) { clearTimeout(superBannerTimer); superBannerTimer = null; }
     if (waToastTimer) { clearTimeout(waToastTimer); waToastTimer = null; }
+    if (toastyTimer) { clearTimeout(toastyTimer); toastyTimer = null; }
     if (roundIntroTimer) { clearTimeout(roundIntroTimer); roundIntroTimer = null; }
     extraTimers.forEach((id) => clearTimeout(id));
     extraTimers = [];
-    announceOverlay.classList.remove("show");
+    announceOverlay.classList.remove("show", "blood");
     superCallout.classList.remove("show");
     if (waToast) waToast.classList.remove("show");
+    if (toastyPop) toastyPop.classList.remove("show");
+    if (comboP1) comboP1.classList.remove("show");
+    if (comboP2) comboP2.classList.remove("show");
+    if (SFX.cancelVoice) SFX.cancelVoice();
   }
 
   function scheduleExtra(fn, ms) {
@@ -287,24 +392,25 @@
   function makeFighter(data, side) {
     return {
       data,
-      side, // 1 (left) or 2 (right)
-      x: side === 1 ? 210 : 590,
+      side,
+      x: side === 1 ? 420 : 860,
       y: FLOOR_Y,
       vx: 0,
       vy: 0,
       facing: side === 1 ? 1 : -1,
       hp: 100,
-      superMeter: 35, // starts partially charged so supers happen fast!
-      state: "idle", // idle | walk | jump | block | punch | kick | super | hurt | ko | win
+      superMeter: 35,
+      state: "idle", // idle | walk | crouch | jump | block | punch | kick | uppercut | sweep | super | hurt | knockdown | dizzy | ko | win
       stateTimer: 0,
       atkHitDone: false,
-      atkRange: 78,
+      atkRange: 140,
       atkDamage: 9,
       cooldown: 0,
       dashActive: 0,
       dashHitDone: false,
       dashTrailTimer: 0,
       combo: 0,
+      comboDmg: 0,
       comboTimer: 0,
       aiTimer: 0.25,
       aiIntent: "approach"
@@ -318,36 +424,27 @@
     canvas.height = Math.max(200, Math.round(rect.height)) * dpr;
   }
 
-  function initStars() {
-    // Cover both landscape sky (0..190) and extended portrait sky (-600..0)
-    stars = Array.from({ length: 72 }, () => ({
-      x: -160 + Math.random() * (ARENA_W + 320),
-      y: -580 + Math.random() * 770,
-      r: 1 + Math.random() * 1.9,
-      tw: Math.random() * Math.PI * 2
-    }));
-  }
-
-  function showAnnounce(text, dur = 1.2) {
+  function showAnnounce(text, dur = 1.2, isBlood = false) {
     if (announceTimer) { clearTimeout(announceTimer); announceTimer = null; }
     announceOverlay.textContent = text;
+    announceOverlay.classList.toggle("blood", isBlood);
     announceOverlay.classList.add("show");
     if (dur > 0) {
       announceTimer = setTimeout(() => {
-        announceOverlay.classList.remove("show");
+        announceOverlay.classList.remove("show", "blood");
         announceTimer = null;
       }, dur * 1000);
     }
   }
 
-  function showSuperBanner(fighter) {
+  function showSuperBanner(text) {
     if (superBannerTimer) { clearTimeout(superBannerTimer); superBannerTimer = null; }
-    superCallout.textContent = `⚡ ${fighter.data.name.toUpperCase()}: ${fighter.data.superName}`;
+    superCallout.textContent = text;
     superCallout.classList.add("show");
     superBannerTimer = setTimeout(() => {
       superCallout.classList.remove("show");
       superBannerTimer = null;
-    }, 1350);
+    }, 1500);
   }
 
   function showWaToast() {
@@ -357,7 +454,18 @@
     waToastTimer = setTimeout(() => {
       waToast.classList.remove("show");
       waToastTimer = null;
-    }, 2200);
+    }, 2300);
+  }
+
+  function showToasty() {
+    if (!toastyPop) return;
+    if (toastyTimer) { clearTimeout(toastyTimer); toastyTimer = null; }
+    SFX.toasty();
+    toastyPop.classList.add("show");
+    toastyTimer = setTimeout(() => {
+      toastyPop.classList.remove("show");
+      toastyTimer = null;
+    }, 1150);
   }
 
   function startMatch() {
@@ -367,9 +475,9 @@
     showScreen(screenFight);
     kbP2.style.display = mode === "2p" ? "inline" : "none";
 
-    hudP1Img.src = p1Data.avatar;
+    applyPortraitStyle(hudP1Img, p1Data);
     hudP1Name.textContent = p1Data.name;
-    hudP2Img.src = p2Data.avatar;
+    applyPortraitStyle(hudP2Img, p2Data);
     hudP2Name.textContent = p2Data.name;
 
     p1Wins = 0;
@@ -377,7 +485,7 @@
     roundNum = 1;
     matchMaxCombo = 0;
     matchSupers = 0;
-    initStars();
+    wonByFatality = false;
 
     requestAnimationFrame(() => {
       resizeArena();
@@ -397,27 +505,46 @@
     afterimages = [];
     bursts = [];
     particles = [];
+    embers = [];
     floaters = [];
     fireworks = [];
-    roundTimer = 60;
+    roundTimer = 99;
     phase = "intro";
-    phaseTimer = 1.25;
+    phaseTimer = 1.35;
     hitStop = 0;
     shakeTimer = 0;
     superFlashTimer = 0;
+    fatalityDark = 0;
+    finishWinner = null;
+    finishLoser = null;
     running = true;
 
     updateHud();
-    SFX.bell();
-    showAnnounce(`ROUND ${roundNum}`, 0.72);
+    SFX.gong(`Ronda ${roundNum}`);
+    SFX.startMusic();
+    showAnnounce(`RONDA ${roundNum}`, 0.78, false);
     roundIntroTimer = setTimeout(() => {
       roundIntroTimer = null;
-      if (running && phase === "intro") showAnnounce("¡PELEEN!", 0.55);
-    }, 760);
+      if (running && phase === "intro") {
+        SFX.gong("¡Peleen!");
+        showAnnounce("¡PELEEN!", 0.58, true);
+      }
+    }, 800);
 
     lastTs = performance.now();
     if (rafId) cancelAnimationFrame(rafId);
     rafId = requestAnimationFrame(loop);
+  }
+
+  function updateComboUI(el, fighter) {
+    if (!el) return;
+    if (fighter.combo >= 2 && fighter.comboTimer > 0) {
+      el.querySelector("strong").textContent = `${fighter.combo} HITS`;
+      el.querySelector("span").textContent = `${fighter.comboDmg}% DAÑO`;
+      el.classList.add("show");
+    } else {
+      el.classList.remove("show");
+    }
   }
 
   function updateHud() {
@@ -428,61 +555,100 @@
     hudP2Fill.style.width = `${h2}%`;
     hudP2Trail.style.width = `${h2}%`;
 
-    const p1Ready = f1.superMeter >= 100;
-    const p2Ready = f2.superMeter >= 100;
+    const isFinish = phase === "finish_him" && finishWinner === f1;
+    const p1Ready = f1.superMeter >= 100 || isFinish;
+    const p2Ready = f2.superMeter >= 100 || (phase === "finish_him" && finishWinner === f2);
+
     hudP1Super.style.width = `${Math.min(100, f1.superMeter)}%`;
     hudP1Super.classList.toggle("ready", p1Ready);
-    if (hudP1SuperReady) hudP1SuperReady.classList.toggle("show", p1Ready);
+    if (hudP1SuperReady) {
+      hudP1SuperReady.textContent = isFinish ? "💀 ¡PULSA SÚPER PARA FATALITY!" : "⚡ ¡SÚPER LISTO!";
+      hudP1SuperReady.classList.toggle("show", p1Ready);
+    }
 
     hudP2Super.style.width = `${Math.min(100, f2.superMeter)}%`;
     hudP2Super.classList.toggle("ready", p2Ready);
-    if (hudP2SuperReady) hudP2SuperReady.classList.toggle("show", p2Ready);
+    if (hudP2SuperReady) {
+      hudP2SuperReady.textContent = (phase === "finish_him" && finishWinner === f2) ? "💀 ¡FATALITY!" : "⚡ ¡SÚPER LISTO!";
+      hudP2SuperReady.classList.toggle("show", p2Ready);
+    }
 
     btnSuperTouch.classList.toggle("ready", p1Ready);
+    const spSpan = btnSuperTouch.querySelector("span");
+    if (spSpan) spSpan.textContent = isFinish ? "REMATE" : "SÚPER";
 
-    hudP1Dots.textContent = `${p1Wins >= 1 ? "●" : "○"} ${p1Wins >= 2 ? "●" : "○"}`;
-    hudP2Dots.textContent = `${p2Wins >= 1 ? "●" : "○"} ${p2Wins >= 2 ? "●" : "○"}`;
-    hudRound.textContent = `R${roundNum}`;
+    hudP1Dots.textContent = `${p1Wins >= 1 ? "🔥" : "○"} ${p1Wins >= 2 ? "🔥" : "○"}`;
+    hudP2Dots.textContent = `${p2Wins >= 1 ? "🔥" : "○"} ${p2Wins >= 2 ? "🔥" : "○"}`;
+    hudRound.textContent = `RONDA ${roundNum}`;
     hudTimer.textContent = String(Math.max(0, Math.ceil(roundTimer)));
+
+    updateComboUI(comboP1, f1);
+    updateComboUI(comboP2, f2);
   }
 
-  function spawnParticles(x, y, color, count = 12, speed = 220) {
+  // Directional crimson/gold MK impact streaks & droplets (not polka-dots!)
+  function spawnParticles(x, y, color, count = 16, speed = 360, dirX = 0) {
     for (let i = 0; i < count; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const sp = 50 + Math.random() * speed;
+      const spread = (Math.random() - 0.5) * 1.9;
+      const baseAngle = dirX !== 0 ? (dirX > 0 ? 0 : Math.PI) : Math.random() * Math.PI * 2;
+      const a = baseAngle + spread;
+      const sp = 110 + Math.random() * speed;
       particles.push({
-        x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40,
-        r: 3 + Math.random() * 4, color, life: 0.35 + Math.random() * 0.3
+        x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 95,
+        len: 8 + Math.random() * 14,
+        w: 2.2 + Math.random() * 2.5,
+        color,
+        life: 0.28 + Math.random() * 0.28
       });
     }
   }
 
-  function spawnBurst(x, y, color = "#fde047", maxR = 36) {
+  function spawnBurst(x, y, color = "#fde047", maxR = 54) {
     bursts.push({ x, y, color, maxR, life: 0.22, maxLife: 0.22, rot: Math.random() * Math.PI });
   }
 
-  function addFloater(x, y, text, color = "#fde047", size = 20) {
-    floaters.push({ x: Math.max(70, Math.min(ARENA_W - 70, x)), y, text, color, size, life: 0.95, maxLife: 0.95 });
+  function addFloater(x, y, text, color = "#fde047", size = 34) {
+    floaters.push({ x: Math.max(120, Math.min(ARENA_W - 120, x)), y, text, color, size, life: 0.92, maxLife: 0.92 });
   }
 
   function spawnFirework(topWorldY = 0) {
-    const colors = ["#fde047", "#f43f5e", "#38bdf8", "#4ade80", "#e879f9"];
-    const fx = 70 + Math.random() * (ARENA_W - 140);
-    const minY = Math.min(35, topWorldY + 60);
-    const fy = minY + Math.random() * (160 - minY);
+    const colors = ["#fde047", "#ef4444", "#38bdf8", "#4ade80", "#f97316"];
+    const fx = 140 + Math.random() * (ARENA_W - 280);
+    const minY = Math.min(60, topWorldY + 80);
+    const fy = minY + Math.random() * (220 - minY);
     const col = colors[Math.floor(Math.random() * colors.length)];
-    for (let i = 0; i < 14; i++) {
-      const a = (Math.PI * 2 * i) / 14;
-      const sp = 45 + Math.random() * 75;
-      fireworks.push({ x: fx, y: fy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, color: col, life: 0.8 + Math.random() * 0.3 });
+    for (let i = 0; i < 16; i++) {
+      const a = (Math.PI * 2 * i) / 16;
+      const sp = 60 + Math.random() * 110;
+      fireworks.push({ x: fx, y: fy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, color: col, life: 0.85 + Math.random() * 0.35 });
     }
   }
 
-  function applyHit(attacker, defender, rawDamage, knockX, knockY, isHeavy = false, customWord = null, isSuper = false) {
+  function spawnEmber() {
+    embers.push({
+      x: 1105 + (Math.random() - 0.5) * 90,
+      y: 575 + (Math.random() - 0.5) * 40,
+      vx: (Math.random() - 0.5) * 35,
+      vy: -65 - Math.random() * 90,
+      r: 2 + Math.random() * 3.2,
+      life: 1.2 + Math.random() * 0.9
+    });
+  }
+
+  function applyHit(attacker, defender, rawDamage, knockX, knockY, isHeavy = false, customWord = null, isSuper = false, isUppercut = false, isSweep = false) {
     if (defender.state === "ko") return;
-    // Block works against Punch & Kick (25% chip) AND reduces Supers (40% chip)!
-    const blocked = defender.state === "block";
-    const blockMult = isSuper ? 0.42 : 0.25;
+
+    // During FINISH HIM, any clean hit executes the winner's signature Fatality!
+    if (phase === "finish_him" && defender === finishLoser && attacker === finishWinner) {
+      executeFatality(attacker, defender);
+      return;
+    }
+
+    // Authentic MK Sweep beats standing Block (must jump over it!)
+    const blocked = defender.state === "block" && !isSweep;
+    const blockMult = isSuper ? 0.38 : 0.22;
     const dmg = Math.max(2, Math.round(rawDamage * attacker.data.power * (blocked ? blockMult : 1)));
 
     defender.hp = Math.max(0, defender.hp - dmg);
@@ -492,52 +658,172 @@
     defender.superMeter = Math.min(100, defender.superMeter + 10);
 
     const hitX = (attacker.x + defender.x) * 0.5;
-    const hitY = defender.y - 68;
+    const hitY = isSweep ? defender.y - 36 : defender.y - 135;
 
     if (blocked) {
       SFX.block();
-      defender.vx = attacker.facing * knockX * (isSuper ? 0.6 : 0.42);
-      spawnParticles(defender.x - defender.facing * 18, hitY, "#93c5fd", 8, 160);
-      spawnBurst(defender.x - defender.facing * 16, hitY, "#38bdf8", 24);
-      addFloater(defender.x, defender.y - 125, isSuper ? "¡BLOQUEO SÚPER! 🛡️" : "¡BLOQUEO! 🛡️", "#93c5fd", 17);
+      defender.vx = attacker.facing * knockX * (isSuper ? 0.55 : 0.4);
+      spawnParticles(defender.x - defender.facing * 28, hitY, "#93c5fd", 10, 240, -attacker.facing);
+      spawnBurst(defender.x - defender.facing * 24, hitY, "#38bdf8", 36);
+      addFloater(defender.x, defender.y - 220, isSuper ? "¡BLOQUEO SÚPER! 🛡️" : "¡BLOQUEO! 🛡️", "#93c5fd", 26);
     } else {
-      isHeavy ? SFX.kick() : SFX.punch();
-      defender.state = "hurt";
-      defender.stateTimer = isHeavy ? 0.34 : 0.22;
-      defender.vx = attacker.facing * knockX;
-      defender.vy = knockY;
+      if (isUppercut) SFX.uppercut();
+      else isHeavy ? SFX.kick() : SFX.punch();
+
+      if (isSweep) {
+        // Real MK knockdown flat on the wet asphalt!
+        defender.state = "knockdown";
+        defender.stateTimer = 0.65;
+        defender.vx = attacker.facing * 180;
+        defender.vy = -120;
+      } else {
+        defender.state = "hurt";
+        // Generous MK hitstun so Punch -> Punch -> Kick / Uppercut combos truly link!
+        defender.stateTimer = isUppercut ? 0.64 : (isHeavy ? 0.48 : 0.36);
+        defender.vx = attacker.facing * knockX;
+        defender.vy = knockY;
+      }
 
       attacker.combo++;
-      attacker.comboTimer = 1.4;
+      attacker.comboDmg += dmg;
+      attacker.comboTimer = 1.65;
       if (attacker.combo > matchMaxCombo) matchMaxCombo = attacker.combo;
 
-      hitStop = isHeavy ? 0.065 : 0.038;
-      shakeTimer = isHeavy ? 0.22 : 0.11;
-      spawnParticles(defender.x, hitY, isHeavy ? "#fde047" : "#fb7185", isHeavy ? 18 : 11, 260);
-      spawnBurst(hitX, hitY, isHeavy ? "#fde047" : "#fb7185", isHeavy ? 44 : 30);
+      hitStop = isUppercut ? 0.1 : (isHeavy ? 0.065 : 0.036);
+      shakeTimer = isUppercut ? 0.32 : (isHeavy ? 0.22 : 0.11);
 
-      const words = ["¡POW!", "¡ZAS!", "¡TOME!", "¡CRACK!", "¡PA' QUE RESPETE!"];
-      const word = customWord || (attacker.data.id === "chorrocientosmil" ? `-${dmg}×∞!` : words[Math.floor(Math.random() * words.length)]);
-      addFloater(defender.x, defender.y - 128, word, isHeavy ? "#fde047" : "#ffffff", isHeavy ? 25 : 20);
-      if (attacker.combo >= 2) {
-        addFloater(attacker.x, attacker.y - 142, `${attacker.combo} HITS! 🔥`, "#fb923c", 19);
-      }
+      // Directional MK crimson & gold impact streaks!
+      spawnParticles(defender.x, hitY, "#dc2626", isUppercut ? 24 : (isHeavy ? 15 : 9), 420, attacker.facing);
+      spawnParticles(defender.x, hitY, "#fde047", isUppercut ? 14 : 7, 320, attacker.facing);
+      spawnBurst(hitX, hitY, isUppercut ? "#ef4444" : (isHeavy ? "#fde047" : "#fb7185"), isUppercut ? 74 : (isHeavy ? 52 : 36));
+
+      if (isUppercut) showToasty();
+
+      const words = ["¡BRUTAL!", "¡CRACK!", "¡ROMPEHUESOS!", "¡TOME!", "¡IMPECABLE!"];
+      const word = customWord || (isUppercut ? "¡GANCHO MORTAL! 🔥" : (isSweep ? "¡BARRIDA! 💥" : (attacker.data.id === "chorrocientosmil" ? `-${dmg}×∞!` : words[Math.floor(Math.random() * words.length)])));
+      addFloater(defender.x, defender.y - 230, word, isUppercut ? "#ef4444" : (isHeavy ? "#fde047" : "#ffffff"), isUppercut ? 40 : (isHeavy ? 34 : 28));
     }
 
     if (defender.hp <= 0) {
-      triggerKO(attacker, defender);
+      handleZeroHP(attacker, defender);
     }
     updateHud();
   }
 
-  function triggerKO(winner, loser) {
+  function handleZeroHP(winner, loser) {
+    const winnerNextWins = (winner.side === 1 ? p1Wins : p2Wins) + 1;
+    if (winnerNextWins >= 2 && phase === "fight") {
+      // Clear all in-flight projectiles/hazards/dashes so multi-hit Supers NEVER skip FINISH HIM!
+      projectiles = [];
+      hazards = [];
+      shockwaves = [];
+      f1.dashActive = 0;
+      f2.dashActive = 0;
+
+      phase = "finish_him";
+      phaseTimer = 4.6;
+      finishWinner = winner;
+      finishLoser = loser;
+      loser.hp = 1;
+      loser.state = "dizzy";
+      loser.vx = 0;
+      loser.vy = 0;
+      winner.superMeter = 100;
+      hitStop = 0.14;
+      shakeTimer = 0.3;
+      fatalityDark = 0.56;
+      SFX.finishHim();
+      showAnnounce("¡REMÁTALO!", 2.2, true);
+      updateHud();
+    } else {
+      triggerKO(winner, loser, false);
+    }
+  }
+
+  // Unique signature Family Fatality spectacles for ALL 15 Mendoza Kombatants!
+  function executeFatality(winner, loser) {
+    phase = "fatality";
+    phaseTimer = 2.7;
+    wonByFatality = true;
+    matchSupers++;
+    hitStop = 0.18;
+    shakeTimer = 0.58;
+    fatalityDark = 0.78;
+    projectiles = [];
+    hazards = [];
+
+    loser.hp = 0;
+    loser.state = "ko";
+    loser.vy = -580;
+    loser.vx = winner.facing * 450;
+    winner.state = "super";
+    winner.stateTimer = 1.8;
+
+    const t = winner.data.superType;
+    if (t === "chancla") {
+      // Abuela Sergina: Giant flaming Chancla meteor barrage!
+      for (let i = -2; i <= 2; i++) {
+        projectiles.push({ owner: winner, x: loser.x + i * 70, y: -40 - Math.abs(i) * 45, vx: 0, vy: 620, r: 44, dmg: 0, emoji: "🩴", spin: i, life: 1.5, visualOnly: true });
+      }
+    } else if (t === "whatsapp") {
+      showWaToast();
+      for (let i = -1; i <= 1; i++) {
+        beams.push({ kind: "laser", x: loser.x + i * 85 - 24, y: -120, w: 48, h: FLOOR_Y + 120, color: "#22c55e", life: 0.9, maxLife: 0.9 });
+      }
+    } else if (t === "lightning") {
+      for (let k = -1; k <= 1; k++) {
+        const lx = loser.x + k * 80;
+        const pts = [];
+        for (let s = 0; s <= 9; s++) pts.push({ x: lx + (s === 0 || s === 9 ? 0 : (Math.random() - 0.5) * 65), y: -150 + (FLOOR_Y + 150) * (s / 9) });
+        beams.push({ kind: "lightning", x: lx, pts, color: "#fde047", life: 0.85, maxLife: 0.85 });
+      }
+    } else if (t === "bunuelo") {
+      for (let i = -1; i <= 1; i++) {
+        projectiles.push({ owner: winner, x: loser.x + i * 90, y: -50, vx: -i * 60, vy: 580, r: 48, dmg: 0, custom: "bunuelo", spin: 0, life: 1.5, visualOnly: true });
+      }
+    } else if (t === "chorro") {
+      shockwaves.push({ owner: winner, x: loser.x, y: loser.y - 120, r: 30, maxR: 480, speed: 900, hitDone: true, dmg: 0, color: "#fde047" });
+      shockwaves.push({ owner: winner, x: loser.x, y: loser.y - 120, r: 10, maxR: 360, speed: 680, hitDone: true, dmg: 0, color: "#ef4444" });
+    } else if (t === "beam") {
+      beams.push({ kind: "laser", x: 0, y: loser.y - 190, w: ARENA_W, h: 110, color: "#38bdf8", life: 0.95, maxLife: 0.95 });
+    } else if (t === "knee") {
+      shockwaves.push({ owner: winner, x: loser.x, y: FLOOR_Y - 20, r: 25, maxR: 420, speed: 880, hitDone: true, dmg: 0, color: "#ef4444" });
+      scheduleExtra(() => addFloater(winner.x, winner.y - 230, "¡Ay mis rodillas! 🩹", "#7dd3fc", 30), 420);
+    } else if (t === "teleport") {
+      afterimages.push({ x: loser.x - 110, y: FLOOR_Y, facing: 1, fighter: winner.data, frame: 2, life: 0.9, maxLife: 0.9 });
+      afterimages.push({ x: loser.x + 110, y: FLOOR_Y, facing: -1, fighter: winner.data, frame: 3, life: 0.9, maxLife: 0.9 });
+    } else {
+      const lx = loser.x;
+      const pts = [];
+      for (let s = 0; s <= 9; s++) pts.push({ x: lx + (s === 0 || s === 9 ? 0 : (Math.random() - 0.5) * 65), y: -150 + (FLOOR_Y + 150) * (s / 9) });
+      beams.push({ kind: "lightning", x: lx, pts, color: "#ef4444", life: 0.85, maxLife: 0.85 });
+    }
+
+    spawnParticles(loser.x, loser.y - 130, "#dc2626", 44, 540, winner.facing);
+    spawnParticles(loser.x, loser.y - 130, "#fde047", 28, 440, 0);
+    spawnBurst(loser.x, loser.y - 130, "#ef4444", 125);
+    spawnFirework();
+    spawnFirework();
+
+    if (winner.side === 1) p1Wins++;
+    else p2Wins++;
+    lastWinner = winner;
+
+    SFX.fatality(winner.data.fatalityName);
+    showSuperBanner(`🩸 ${winner.data.fatalityName} 🩸`);
+    showAnnounce(`¡${winner.data.fatalityName}!`, 2.4, true);
+    updateHud();
+  }
+
+  function triggerKO(winner, loser, isFatality = false) {
     phase = "ko";
     phaseTimer = 2.1;
     hitStop = 0.14;
-    shakeTimer = 0.35;
+    shakeTimer = 0.38;
+    loser.hp = 0;
     loser.state = "ko";
-    loser.vy = -340;
-    loser.vx = winner.facing * 260;
+    loser.vy = -440;
+    loser.vx = winner.facing * 360;
     winner.state = "win";
     SFX.ko();
     spawnFirework();
@@ -548,107 +834,122 @@
     lastWinner = winner;
     updateHud();
 
-    showAnnounce(`K.O.! ¡${winner.data.name.toUpperCase()}!`, 1.9);
+    showAnnounce(isFatality ? `¡${winner.data.fatalityName}!` : `K.O.! ¡${winner.data.name.toUpperCase()}!`, 1.9, true);
   }
 
   function castSuper(f, opp) {
-    if (f.superMeter < 100 || f.state === "hurt" || f.state === "ko") return;
+    if (phase === "finish_him" && f === finishWinner) {
+      executeFatality(f, opp);
+      return;
+    }
+    if (f.superMeter < 100 || f.state === "hurt" || f.state === "knockdown" || f.state === "ko" || f.state === "dizzy") return;
     f.superMeter = 0;
     f.state = "super";
     f.stateTimer = 0.52;
-    f.cooldown = 0.45;
+    f.cooldown = 0.42;
     matchSupers++;
     hitStop = 0.14;
-    shakeTimer = 0.26;
-    superFlashTimer = 0.36; // dramatic dark-vignette arcade super freeze!
+    shakeTimer = 0.28;
+    superFlashTimer = 0.38;
     SFX.superCast();
-    showSuperBanner(f);
-    addFloater(f.x, f.y - 145, f.data.superQuote, "#fde047", 17);
-    spawnParticles(f.x, f.y - 60, f.data.color, 22, 280);
+    showSuperBanner(`⚡ ${f.data.name.toUpperCase()}: ${f.data.superName}`);
+    addFloater(f.x, f.y - 255, f.data.superQuote, "#fde047", 28);
+    spawnParticles(f.x, f.y - 120, f.data.color, 24, 360, f.facing);
 
     const t = f.data.superType;
     if (t === "chancla") {
-      projectiles.push({ owner: f, x: f.x + f.facing * 36, y: f.y - 72, vx: f.facing * 560, vy: 0, r: 26, dmg: 26, emoji: "🩴", spin: 0, label: "¡CHANCLA!", life: 1.8 });
+      projectiles.push({ owner: f, x: f.x + f.facing * 60, y: f.y - 145, vx: f.facing * 820, vy: 0, r: 38, dmg: 26, emoji: "🩴", spin: 0, label: "¡CHANCLA MORTAL!", life: 1.8 });
     } else if (t === "whatsapp") {
       f.hp = Math.min(100, f.hp + 12);
-      addFloater(f.x, f.y - 115, "+12 HP 🙏", "#4ade80", 19);
+      addFloater(f.x, f.y - 210, "+12 HP 🙏", "#4ade80", 30);
       showWaToast();
       for (let i = 0; i < 3; i++) {
-        projectiles.push({ owner: f, x: f.x + f.facing * (35 + i * 28), y: f.y - 52 - i * 24, vx: f.facing * (440 + i * 40), vy: 0, r: 20, dmg: 10, emoji: "🙏", spin: 0, label: "Bendición", life: 1.8 });
+        projectiles.push({ owner: f, x: f.x + f.facing * (55 + i * 42), y: f.y - 110 - i * 38, vx: f.facing * (680 + i * 60), vy: 0, r: 30, dmg: 10, emoji: "🙏", spin: 0, label: "¡BENDICIÓN!", life: 1.8 });
       }
     } else if (t === "lightning") {
-      // 0.28s ground warning telegraph before jagged heaven thunderbolt strikes!
-      hazards.push({ owner: f, x: opp.x, timer: 0.28, maxTimer: 0.28, radius: 70, dmg: 26, label: "¡AVE MARÍA! ⚡" });
+      hazards.push({ owner: f, x: opp.x, timer: 0.28, maxTimer: 0.28, radius: 110, dmg: 26, label: "¡AVE MARÍA! ⚡" });
     } else if (t === "knee") {
-      // Cap lunge distance to 260px so it's fair, not full-screen instant teleport
       const dx = opp.x - f.x;
-      const lunge = Math.max(-260, Math.min(260, dx - f.facing * 58));
-      f.x = Math.max(58, Math.min(ARENA_W - 58, f.x + lunge));
-      if (Math.abs(opp.x - f.x) < 105 && Math.abs(opp.y - f.y) < 85) {
-        applyHit(f, opp, 28, 320, -260, true, "¡RODILLAZO! 💥", true);
+      const lunge = Math.max(-410, Math.min(410, dx - f.facing * 95));
+      f.x = Math.max(90, Math.min(ARENA_W - 90, f.x + lunge));
+      if (Math.abs(opp.x - f.x) < 165 && Math.abs(opp.y - f.y) < 140) {
+        applyHit(f, opp, 28, 440, -340, true, "¡RODILLAZO! 💥", true);
       } else {
-        addFloater(f.x, f.y - 125, "¡FALLÓ EL RODILLAZO!", "#94a3b8", 16);
+        addFloater(f.x, f.y - 220, "¡FALLÓ EL RODILLAZO!", "#94a3b8", 26);
       }
       scheduleExtra(() => {
-        if (running && f.state !== "ko") addFloater(f.x, f.y - 115, "¡Ay mis rodillas! 🩹", "#7dd3fc", 17);
+        if (running && f.state !== "ko") addFloater(f.x, f.y - 200, "¡Ay mis rodillas! 🩹", "#7dd3fc", 26);
       }, 360);
     } else if (t === "teleport") {
-      spawnParticles(f.x, f.y - 60, "#fb7185", 16, 200);
+      spawnParticles(f.x, f.y - 120, "#ef4444", 20, 300, 0);
       const dx = opp.x - f.x;
-      const step = Math.max(-290, Math.min(290, dx + f.facing * 68));
-      f.x = Math.max(66, Math.min(ARENA_W - 66, f.x + step));
+      const step = Math.max(-450, Math.min(450, dx + f.facing * 105));
+      f.x = Math.max(95, Math.min(ARENA_W - 95, f.x + step));
       f.facing = opp.x >= f.x ? 1 : -1;
-      if (Math.abs(opp.x - f.x) < 110 && Math.abs(opp.y - f.y) < 85) {
-        applyHit(f, opp, 24, 240, -260, true, "¡LLEGUÉ TARDE! ⏰", true);
+      if (Math.abs(opp.x - f.x) < 175 && Math.abs(opp.y - f.y) < 140) {
+        applyHit(f, opp, 24, 340, -340, true, "¡LLEGUÉ TARDE! ⏰", true);
       }
     } else if (t === "dash") {
-      // Real forward dash with speed afterimages & contact hitbox!
-      f.dashActive = 0.38;
+      f.dashActive = 0.4;
       f.dashHitDone = false;
       f.dashTrailTimer = 0;
-      f.vx = f.facing * 680;
+      f.vx = f.facing * 980;
     } else if (t === "books") {
       for (let i = -1; i <= 1; i++) {
-        projectiles.push({ owner: f, x: Math.max(60, Math.min(ARENA_W - 60, opp.x + i * 62)), y: 20, vx: 0, vy: 500, r: 22, dmg: 11, emoji: "📚", spin: 0, label: "¡TAREA!", life: 1.4 });
+        projectiles.push({ owner: f, x: Math.max(90, Math.min(ARENA_W - 90, opp.x + i * 95)), y: 30, vx: 0, vy: 760, r: 34, dmg: 11, emoji: "📚", spin: 0, label: "¡TAREA!", life: 1.5 });
       }
     } else if (t === "calc") {
-      projectiles.push({ owner: f, x: f.x + f.facing * 36, y: f.y - 68, vx: f.facing * 500, vy: 0, r: 26, dmg: 25, emoji: "🧮", spin: 0, label: "¡DIAN!", life: 1.8 });
+      projectiles.push({ owner: f, x: f.x + f.facing * 60, y: f.y - 140, vx: f.facing * 760, vy: 0, r: 38, dmg: 25, emoji: "🧮", spin: 0, label: "¡DIAN!", life: 1.8 });
     } else if (t === "chorro") {
-      // Giant expanding ∞ shockwave ring (hits up to 240px radius!)
-      shockwaves.push({ owner: f, x: f.x, y: f.y - 64, r: 26, maxR: 245, speed: 640, hitDone: false, dmg: 26, color: "#fde047" });
+      shockwaves.push({ owner: f, x: f.x, y: f.y - 120, r: 40, maxR: 380, speed: 980, hitDone: false, dmg: 26, color: "#fde047" });
     } else if (t === "hearts") {
       f.hp = Math.min(100, f.hp + 12);
-      addFloater(f.x, f.y - 115, "+12 HP 💛", "#fde047", 19);
-      projectiles.push({ owner: f, x: f.x + f.facing * 36, y: f.y - 68, vx: f.facing * 520, vy: 0, r: 26, dmg: 22, emoji: "💛", spin: 0, label: "¡CORAZÓN!", life: 1.8 });
+      addFloater(f.x, f.y - 210, "+12 HP 💛", "#fde047", 30);
+      projectiles.push({ owner: f, x: f.x + f.facing * 60, y: f.y - 140, vx: f.facing * 780, vy: 0, r: 38, dmg: 22, emoji: "💛", spin: 0, label: "¡CORAZÓN!", life: 1.8 });
     } else if (t === "uvas") {
       for (let i = 0; i < 4; i++) {
-        projectiles.push({ owner: f, x: f.x + f.facing * (30 + i * 24), y: f.y - 48 - i * 16, vx: f.facing * (480 + i * 30), vy: -40 + i * 18, r: 18, dmg: 8, emoji: "🍇", spin: 0, label: "", life: 1.6 });
+        projectiles.push({ owner: f, x: f.x + f.facing * (45 + i * 38), y: f.y - 100 - i * 26, vx: f.facing * (720 + i * 45), vy: -60 + i * 26, r: 28, dmg: 8, emoji: "🍇", spin: 0, label: "", life: 1.6 });
       }
     } else if (t === "bunuelo") {
-      // Custom crispy golden buñuelo fireball!
-      projectiles.push({ owner: f, x: f.x + f.facing * 36, y: f.y - 68, vx: f.facing * 520, vy: -80, r: 26, dmg: 26, custom: "bunuelo", spin: 0, label: "¡BUÑUELO!", life: 1.8 });
+      projectiles.push({ owner: f, x: f.x + f.facing * 60, y: f.y - 140, vx: f.facing * 780, vy: -120, r: 38, dmg: 26, custom: "bunuelo", spin: 0, label: "¡BUÑUELO!", life: 1.8 });
     } else {
-      // Eduardo neon laser beam (can be jumped over if opp.y <= f.y - 110!)
-      const bx = f.facing === 1 ? f.x + 28 : 0;
-      const bw = f.facing === 1 ? ARENA_W - bx : f.x - 28;
-      beams.push({ kind: "laser", x: bx, y: f.y - 94, w: bw, h: 46, color: "#38bdf8", life: 0.48, maxLife: 0.48 });
+      const bx = f.facing === 1 ? f.x + 50 : 0;
+      const bw = f.facing === 1 ? ARENA_W - bx : f.x - 50;
+      beams.push({ kind: "laser", x: bx, y: f.y - 180, w: bw, h: 68, color: "#38bdf8", life: 0.48, maxLife: 0.48 });
       const inFront = (f.facing === 1 && opp.x > f.x) || (f.facing === -1 && opp.x < f.x);
-      const hitHeight = opp.y > f.y - 110;
+      const hitHeight = opp.y > f.y - 165;
       if (inFront && hitHeight) {
-        applyHit(f, opp, 26, 300, -220, true, "¡MODO CREADOR! 🎮", true);
+        applyHit(f, opp, 26, 420, -300, true, "¡MODO CREADOR! 🎮", true);
       }
     }
     updateHud();
   }
 
-  function startAttack(f, kind) {
-    if (f.cooldown > 0 || f.state === "hurt" || f.state === "ko" || f.state === "super") return;
+  function startAttack(f, kind, bypassCooldown = false) {
+    if ((!bypassCooldown && f.cooldown > 0) || f.state === "hurt" || f.state === "knockdown" || f.state === "ko" || f.state === "super" || f.state === "dizzy") return;
     f.state = kind;
-    f.stateTimer = kind === "kick" ? 0.34 : 0.24;
-    f.cooldown = kind === "kick" ? 0.42 : 0.28;
+    if (kind === "uppercut") {
+      f.stateTimer = 0.42;
+      f.cooldown = 0.46;
+      f.atkRange = 160;
+      f.atkDamage = 17;
+    } else if (kind === "sweep") {
+      f.stateTimer = 0.36;
+      f.cooldown = 0.42;
+      f.atkRange = 178;
+      f.atkDamage = 13;
+    } else if (kind === "kick") {
+      f.stateTimer = 0.32;
+      f.cooldown = 0.36;
+      f.atkRange = 165;
+      f.atkDamage = 13;
+    } else {
+      f.stateTimer = 0.22;
+      f.cooldown = 0.24;
+      f.atkRange = 142;
+      f.atkDamage = 8;
+    }
     f.atkHitDone = false;
-    f.atkRange = kind === "kick" ? 96 : 80;
-    f.atkDamage = kind === "kick" ? 13 : 8;
     SFX.whoosh();
   }
 
@@ -656,29 +957,17 @@
     const inp = {
       left: !!(keys["KeyA"] || touchState.left),
       right: !!(keys["KeyD"] || touchState.right),
-      block: !!(keys["KeyS"] || touchState.block),
+      crouch: !!(keys["KeyS"] || touchState.crouch),
+      block: !!(keys["ShiftLeft"] || keys["KeyE"] || touchState.block),
       jump: false,
       punch: false,
       kick: false,
       super: false
     };
-    if (keys["KeyW"] || (touchState.jump && !touchConsumed.jump)) {
-      inp.jump = true;
-      touchConsumed.jump = true;
-    }
-    if (keys["KeyF"] || (touchState.punch && !touchConsumed.punch)) {
-      inp.punch = true;
-      touchConsumed.punch = true;
-    }
-    if (keys["KeyG"] || (touchState.kick && !touchConsumed.kick)) {
-      inp.kick = true;
-      touchConsumed.kick = true;
-    }
-    if (keys["KeyH"] || (touchState.super && !touchConsumed.super)) {
-      inp.super = true;
-      touchConsumed.super = true;
-    }
-    // Single-press keyboard consumption
+    if (keys["KeyW"] || (touchState.jump && !touchConsumed.jump)) { inp.jump = true; touchConsumed.jump = true; }
+    if (keys["KeyF"] || (touchState.punch && !touchConsumed.punch)) { inp.punch = true; touchConsumed.punch = true; }
+    if (keys["KeyG"] || (touchState.kick && !touchConsumed.kick)) { inp.kick = true; touchConsumed.kick = true; }
+    if (keys["KeyH"] || (touchState.super && !touchConsumed.super)) { inp.super = true; touchConsumed.super = true; }
     keys["KeyW"] = false;
     keys["KeyF"] = false;
     keys["KeyG"] = false;
@@ -691,7 +980,8 @@
       const inp = {
         left: !!keys["ArrowLeft"],
         right: !!keys["ArrowRight"],
-        block: !!keys["ArrowDown"],
+        crouch: !!keys["ArrowDown"],
+        block: !!(keys["KeyM"] || keys["ShiftRight"]),
         jump: !!keys["ArrowUp"],
         punch: !!keys["KeyK"],
         kick: !!keys["KeyL"],
@@ -705,26 +995,40 @@
       return inp;
     }
 
-    // Smart & fun CPU AI
     const d = cpuDiff.value;
-    const agg = d === "hard" ? 0.82 : d === "easy" ? 0.36 : 0.6;
-    const inp = { left: false, right: false, block: false, jump: false, punch: false, kick: false, super: false };
+    const agg = d === "hard" ? 0.84 : d === "easy" ? 0.36 : 0.62;
+    const inp = { left: false, right: false, crouch: false, block: false, jump: false, punch: false, kick: false, super: false };
+
+    if (phase === "finish_him" && finishWinner === f2) {
+      if (Math.abs(f1.x - f2.x) > 155) {
+        if (f1.x > f2.x) inp.right = true; else inp.left = true;
+      } else {
+        inp.super = true;
+      }
+      return inp;
+    }
+
     const dist = f1.x - f2.x;
     const absD = Math.abs(dist);
-
     f2.aiTimer -= dt;
     if (f2.aiTimer <= 0) {
       f2.aiTimer = (d === "hard" ? 0.14 : d === "easy" ? 0.42 : 0.24) + Math.random() * 0.18;
       if (f2.superMeter >= 100 && Math.random() < agg) {
         f2.aiIntent = "super";
-      } else if (absD > 95) {
+      } else if (absD > 165) {
         f2.aiIntent = Math.random() < 0.8 ? "approach" : "jump_in";
       } else {
         const r = Math.random();
-        if (f1.state === "punch" || f1.state === "kick") {
-          f2.aiIntent = r < (d === "hard" ? 0.6 : 0.28) ? "block" : "attack";
+        if (f1.state === "punch" || f1.state === "kick" || f1.state === "uppercut") {
+          f2.aiIntent = r < (d === "hard" ? 0.56 : 0.26) ? "block" : "sweep";
+        } else if (r < agg * 0.38) {
+          f2.aiIntent = "punch";
+        } else if (r < agg * 0.66) {
+          f2.aiIntent = "kick";
+        } else if (r < agg * 0.84) {
+          f2.aiIntent = "sweep";
         } else if (r < agg) {
-          f2.aiIntent = r < agg * 0.55 ? "punch" : "kick";
+          f2.aiIntent = "uppercut";
         } else {
           f2.aiIntent = "retreat";
         }
@@ -732,11 +1036,10 @@
     }
 
     if (f2.aiIntent === "approach") {
-      if (dist > 70) inp.right = true;
-      else if (dist < -70) inp.left = true;
+      if (dist > 120) inp.right = true;
+      else if (dist < -120) inp.left = true;
     } else if (f2.aiIntent === "retreat") {
-      if (dist > 0) inp.left = true;
-      else inp.right = true;
+      if (dist > 0) inp.left = true; else inp.right = true;
     } else if (f2.aiIntent === "jump_in") {
       inp.jump = true;
       if (dist > 0) inp.right = true; else inp.left = true;
@@ -749,6 +1052,14 @@
     } else if (f2.aiIntent === "kick") {
       inp.kick = true;
       f2.aiIntent = "approach";
+    } else if (f2.aiIntent === "sweep") {
+      inp.crouch = true;
+      inp.kick = true;
+      f2.aiIntent = "approach";
+    } else if (f2.aiIntent === "uppercut") {
+      inp.crouch = true;
+      inp.punch = true;
+      f2.aiIntent = "approach";
     } else if (f2.aiIntent === "super") {
       inp.super = true;
       f2.aiIntent = "approach";
@@ -760,56 +1071,86 @@
     if (f.cooldown > 0) f.cooldown -= dt;
     if (f.comboTimer > 0) {
       f.comboTimer -= dt;
-      if (f.comboTimer <= 0) f.combo = 0;
+      if (f.comboTimer <= 0) {
+        f.combo = 0;
+        f.comboDmg = 0;
+      }
     }
 
-    // Auto-face opponent when grounded & idle/walking/blocking
-    if (f.state === "idle" || f.state === "walk" || f.state === "block") {
+    if (f.state === "idle" || f.state === "walk" || f.state === "block" || f.state === "crouch") {
       f.facing = opp.x >= f.x ? 1 : -1;
     }
 
-    // Active Dash Super (Samantha, Emmanuel, Santiago) with speed afterimages & contact hit!
+    // Active Dash Super with afterimages & contact check
     if (f.dashActive > 0) {
       f.dashActive -= dt;
       f.dashTrailTimer -= dt;
       if (f.dashTrailTimer <= 0) {
         f.dashTrailTimer = 0.04;
-        afterimages.push({ x: f.x, y: f.y, facing: f.facing, color: f.data.color, life: 0.22, maxLife: 0.22 });
+        afterimages.push({ x: f.x, y: f.y, facing: f.facing, fighter: f.data, frame: 1, life: 0.24, maxLife: 0.24 });
       }
-      if (!f.dashHitDone && Math.abs(opp.x - f.x) < 64 && Math.abs(opp.y - f.y) < 76) {
+      if (!f.dashHitDone && Math.abs(opp.x - f.x) < 115 && Math.abs(opp.y - f.y) < 120) {
         f.dashHitDone = true;
-        applyHit(f, opp, 24, 290, -220, true, "¡TURBO! ⚡", true);
+        applyHit(f, opp, 24, 420, -300, true, "¡TURBO! ⚡", true);
         f.vx *= 0.2;
         f.dashActive = 0;
       }
-      if (f.dashActive <= 0) {
-        f.vx *= 0.25;
-      }
+      if (f.dashActive <= 0) f.vx *= 0.25;
     }
 
-    if (phase === "fight" && f.state !== "hurt" && f.state !== "ko") {
-      if (f.state === "punch" || f.state === "kick" || f.state === "super") {
+    const canAct = (phase === "fight" || (phase === "finish_him" && f === finishWinner)) && f.state !== "hurt" && f.state !== "knockdown" && f.state !== "ko" && f.state !== "dizzy";
+
+    if (canAct) {
+      if (["punch", "kick", "uppercut", "sweep", "super"].includes(f.state)) {
         f.stateTimer -= dt;
-        // Grounded attack friction so punches/kicks feel planted instead of sliding
-        if ((f.state === "punch" || f.state === "kick") && f.y >= FLOOR_Y - 1) {
+        if (f.state !== "super" && f.y >= FLOOR_Y - 1) {
           f.vx *= Math.pow(0.012, dt);
         }
-        // Hit check at active frames
-        if ((f.state === "punch" || f.state === "kick") && !f.atkHitDone && f.stateTimer < 0.17) {
+
+        // Fast Uppercut startup (active at stateTimer < 0.32) & taller anti-air hitbox (yClose < 205)!
+        const activeThresh = f.state === "uppercut" ? 0.32 : (f.state === "punch" ? 0.18 : 0.22);
+        const yTol = f.state === "uppercut" ? 205 : 130;
+
+        if (f.state !== "super" && !f.atkHitDone && f.stateTimer < activeThresh) {
           const dist = Math.abs(opp.x - f.x);
-          const facingOpp = (opp.x - f.x) * f.facing >= -14;
-          const yClose = Math.abs(opp.y - f.y) < 68;
+          const facingOpp = (opp.x - f.x) * f.facing >= -24;
+          const yClose = Math.abs(opp.y - f.y) < yTol;
           if (dist <= f.atkRange && facingOpp && yClose) {
             f.atkHitDone = true;
-            const heavy = f.state === "kick";
-            applyHit(f, opp, f.atkDamage, heavy ? 250 : 140, heavy ? -190 : -70, heavy, null, false);
+            if (f.state === "uppercut") {
+              applyHit(f, opp, f.atkDamage, 360, -580, true, null, false, true, false);
+            } else if (f.state === "sweep") {
+              applyHit(f, opp, f.atkDamage, 240, -140, true, "¡BARRIDA! 💥", false, false, true);
+            } else {
+              const heavy = f.state === "kick";
+              applyHit(f, opp, f.atkDamage, heavy ? 340 : 185, heavy ? -240 : -75, heavy, null, false, false, false);
+            }
           }
         }
+
+        // TRUE MK HIT-CANCEL WINDOW: Chain Punch -> Kick / Uppercut / Sweep / Super cleanly!
+        if (f.state !== "super" && f.atkHitDone && f.stateTimer < 0.16 && f.stateTimer > 0) {
+          if (inp.super && f.superMeter >= 100) {
+            castSuper(f, opp);
+          } else if (inp.crouch && inp.punch && f.y >= FLOOR_Y - 1) {
+            startAttack(f, "uppercut", true);
+          } else if (inp.crouch && inp.kick && f.y >= FLOOR_Y - 1) {
+            startAttack(f, "sweep", true);
+          } else if (inp.kick && f.state === "punch") {
+            startAttack(f, "kick", true);
+          } else if (inp.punch && f.state === "punch") {
+            startAttack(f, "punch", true);
+          }
+        }
+
         if (f.stateTimer <= 0) f.state = "idle";
       } else {
-        // Movement & actions
-        if (inp.super && f.superMeter >= 100) {
+        if (inp.super && (f.superMeter >= 100 || (phase === "finish_him" && f === finishWinner))) {
           castSuper(f, opp);
+        } else if (inp.crouch && inp.punch && f.y >= FLOOR_Y - 1) {
+          startAttack(f, "uppercut");
+        } else if (inp.crouch && inp.kick && f.y >= FLOOR_Y - 1) {
+          startAttack(f, "sweep");
         } else if (inp.kick) {
           startAttack(f, "kick");
         } else if (inp.punch) {
@@ -817,20 +1158,23 @@
         } else if (inp.block && f.y >= FLOOR_Y - 1) {
           f.state = "block";
           f.vx *= 0.6;
+        } else if (inp.crouch && f.y >= FLOOR_Y - 1) {
+          f.state = "crouch";
+          f.vx *= 0.5;
         } else {
           let move = 0;
           if (inp.left) move -= 1;
           if (inp.right) move += 1;
-          f.vx = move * f.data.speed;
+          f.vx = move * (f.data.speed * 1.48);
           if (inp.jump && f.y >= FLOOR_Y - 1) {
-            f.vy = -590;
+            f.vy = -860;
             SFX.jump();
-            spawnParticles(f.x, FLOOR_Y, "#fde68a", 6, 120);
+            spawnParticles(f.x, FLOOR_Y, "#fde68a", 8, 180, 0);
           }
-          f.state = f.y < FLOOR_Y - 2 ? "jump" : (move !== 0 ? "walk" : "idle");
+          f.state = f.y < FLOOR_Y - 3 ? "jump" : (move !== 0 ? "walk" : "idle");
         }
       }
-    } else if (f.state === "hurt") {
+    } else if (f.state === "hurt" || f.state === "knockdown") {
       f.stateTimer -= dt;
       f.vx *= Math.pow(0.08, dt);
       if (f.stateTimer <= 0 && f.hp > 0) f.state = "idle";
@@ -839,25 +1183,28 @@
     }
 
     // Physics
-    f.vy += 1560 * dt;
+    f.vy += 2250 * dt;
     f.x += f.vx * dt;
     f.y += f.vy * dt;
     if (f.y >= FLOOR_Y) {
       f.y = FLOOR_Y;
       f.vy = 0;
     }
-    f.x = Math.max(54, Math.min(ARENA_W - 54, f.x));
+    f.x = Math.max(95, Math.min(ARENA_W - 95, f.x));
   }
 
   function finishMatch() {
     running = false;
     if (rafId) cancelAnimationFrame(rafId);
+    SFX.stopMusic();
     clearAllTimers();
     resetInputs();
     const w = p1Wins >= 2 ? p1Data : p2Data;
     lastWinner = w;
-    winAvatar.src = w.avatar;
-    winTitle.textContent = `¡GANÓ ${w.name.toUpperCase()}!`;
+    applyPortraitStyle(winAvatar, w);
+    winBadge.textContent = wonByFatality ? `🩸 FATALITY · MENDOZA KOMBAT 2027` : `🏆 K.O. OFICIAL · MENDOZA KOMBAT 2027`;
+    winTitle.textContent = `${w.name.toUpperCase()} WINS`;
+    winSub.textContent = wonByFatality ? w.fatalityName : w.superName;
     winQuote.textContent = w.winQuote;
     winRounds.textContent = `${p1Wins} - ${p2Wins}`;
     winCombo.textContent = `${Math.max(1, matchMaxCombo)} HITS`;
@@ -865,19 +1212,24 @@
     showScreen(screenWin);
   }
 
+  // Zero-black-void camera: fills 100% height on 16:9 desktop AND zoomed 88–100% height on mobile portrait!
   function getCameraMetrics() {
-    const baseScale = Math.min(canvas.width / ARENA_W, canvas.height / ARENA_H);
-    const isPortrait = canvas.height > canvas.width * 1.12;
-    let zoom = 1;
+    const coverH = canvas.height / ARENA_H;
+    const coverW = canvas.width / ARENA_W;
+    const isPortrait = canvas.height > canvas.width * 1.05;
+    let scale = Math.max(coverW, coverH);
     let focusX = ARENA_W * 0.5;
 
-    if (isPortrait && f1 && f2) {
-      const span = Math.abs(f1.x - f2.x) + 230;
-      zoom = Math.max(1, Math.min(1.52, ARENA_W / Math.max(span, 520)));
+    if (f1 && f2) {
       focusX = (f1.x + f2.x) * 0.5;
+      if (isPortrait) {
+        // Fit both fighters with padding while keeping stage height filling >= 88% of phone canvas!
+        const neededSpan = Math.abs(f1.x - f2.x) + 330;
+        const fitFightersScale = canvas.width / Math.max(neededSpan, 500);
+        scale = Math.max(coverH * 0.86, Math.min(coverH * 1.02, fitFightersScale));
+      }
     }
 
-    const scale = baseScale * zoom;
     const visW = canvas.width / scale;
     const halfVis = visW * 0.5;
     const clampedCenter = visW >= ARENA_W
@@ -888,8 +1240,7 @@
     const offsetY = canvas.height - ARENA_H * scale;
     const topWorldY = -offsetY / scale;
     const leftWorldX = -offsetX / scale;
-    const worldW = visW;
-    return { scale, offsetX, offsetY, topWorldY, leftWorldX, worldW };
+    return { scale, offsetX, offsetY, topWorldY, leftWorldX, worldW: visW };
   }
 
   function update(dt) {
@@ -897,9 +1248,13 @@
 
     ambientFwTimer -= dt;
     if (ambientFwTimer <= 0) {
-      const cam = getCameraMetrics();
-      spawnFirework(cam.topWorldY);
+      spawnFirework(getCameraMetrics().topWorldY);
       ambientFwTimer = 2.0 + Math.random() * 1.6;
+    }
+    emberTimer -= dt;
+    if (emberTimer <= 0) {
+      spawnEmber();
+      emberTimer = 0.14;
     }
 
     if (shakeTimer > 0) shakeTimer -= dt;
@@ -918,9 +1273,12 @@
         roundTimer = 0;
         const winner = f1.hp >= f2.hp ? f1 : f2;
         const loser = winner === f1 ? f2 : f1;
-        triggerKO(winner, loser);
+        triggerKO(winner, loser, false);
       }
-    } else if (phase === "ko") {
+    } else if (phase === "finish_him") {
+      phaseTimer -= dt;
+      if (phaseTimer <= 0) triggerKO(finishWinner, finishLoser, false);
+    } else if (phase === "fatality" || phase === "ko") {
       phaseTimer -= dt;
       if (phaseTimer <= 0) {
         if (p1Wins >= 2 || p2Wins >= 2) {
@@ -933,52 +1291,49 @@
       }
     }
 
-    const i1 = phase === "fight" ? readP1Input() : {};
-    const i2 = phase === "fight" ? readP2Input(dt) : {};
+    const i1 = (phase === "fight" || phase === "finish_him") ? readP1Input() : {};
+    const i2 = (phase === "fight" || phase === "finish_him") ? readP2Input(dt) : {};
     updateFighter(f1, f2, i1, dt);
     updateFighter(f2, f1, i2, dt);
 
     // Prevent fighters overlapping completely
-    const overlap = 48 - Math.abs(f1.x - f2.x);
-    if (overlap > 0 && Math.abs(f1.y - f2.y) < 70 && f1.state !== "ko" && f2.state !== "ko") {
+    const overlap = 86 - Math.abs(f1.x - f2.x);
+    if (overlap > 0 && Math.abs(f1.y - f2.y) < 120 && f1.state !== "ko" && f2.state !== "ko" && f1.state !== "knockdown" && f2.state !== "knockdown") {
       const push = overlap * 0.5;
       if (f1.x <= f2.x) { f1.x -= push; f2.x += push; }
       else { f1.x += push; f2.x -= push; }
     }
 
-    // Telegraphed lightning hazards (Tía Sandra)
+    // Telegraphed lightning hazards
     for (let i = hazards.length - 1; i >= 0; i--) {
       const h = hazards[i];
       h.timer -= dt;
       if (h.timer <= 0) {
-        // Build jagged multi-segment thunderbolt
         const pts = [];
-        const segs = 9;
-        for (let s = 0; s <= segs; s++) {
-          const py = -120 + (FLOOR_Y + 120) * (s / segs);
-          const jitter = s === 0 || s === segs ? 0 : (Math.random() - 0.5) * 44;
-          pts.push({ x: h.x + jitter, y: py });
+        for (let s = 0; s <= 9; s++) {
+          const py = -160 + (FLOOR_Y + 160) * (s / 9);
+          pts.push({ x: h.x + (s === 0 || s === 9 ? 0 : (Math.random() - 0.5) * 62), y: py });
         }
-        beams.push({ kind: "lightning", x: h.x, pts, color: "#fde047", life: 0.44, maxLife: 0.44 });
-        spawnParticles(h.x, FLOOR_Y - 12, "#fde047", 18, 260);
+        beams.push({ kind: "lightning", x: h.x, pts, color: "#fde047", life: 0.45, maxLife: 0.45 });
+        spawnParticles(h.x, FLOOR_Y - 20, "#fde047", 22, 380, 0);
         const target = h.owner === f1 ? f2 : f1;
         if (Math.abs(target.x - h.x) < h.radius) {
-          applyHit(h.owner, target, h.dmg, 260, -280, true, h.label, true);
+          applyHit(h.owner, target, h.dmg, 360, -380, true, h.label, true);
         }
         hazards.splice(i, 1);
       }
     }
 
-    // Expanding ∞ shockwaves (Chorrocientosmil)
+    // Expanding ∞ shockwaves
     for (let i = shockwaves.length - 1; i >= 0; i--) {
       const sw = shockwaves[i];
       sw.r += sw.speed * dt;
       const target = sw.owner === f1 ? f2 : f1;
-      if (!sw.hitDone && Math.hypot(target.x - sw.x, (target.y - 64) - sw.y) <= sw.r + 22) {
+      if (!sw.hitDone && Math.hypot(target.x - sw.x, (target.y - 120) - sw.y) <= sw.r + 36) {
         sw.hitDone = true;
-        applyHit(sw.owner, target, sw.dmg, 260, -260, true, "×CHORROCIENTOS MIL! ∞", true);
+        applyHit(sw.owner, target, sw.dmg, 380, -360, true, "×CHORROCIENTOS MIL! ∞", true);
         for (let k = 0; k < 3; k++) {
-          addFloater(target.x + (Math.random() - 0.5) * 110, target.y - 78 - k * 24, "999,999 ∞", "#fde047", 18);
+          addFloater(target.x + (Math.random() - 0.5) * 160, target.y - 140 - k * 36, "999,999 ∞", "#fde047", 28);
         }
       }
       if (sw.r >= sw.maxR) shockwaves.splice(i, 1);
@@ -989,474 +1344,253 @@
       const pr = projectiles[i];
       pr.x += pr.vx * dt;
       pr.y += pr.vy * dt;
-      if (pr.custom === "bunuelo") pr.vy += 220 * dt; // slight arc for buñuelo fireball
+      if (pr.custom === "bunuelo") pr.vy += 320 * dt;
       pr.spin += dt * 12;
       pr.life -= dt;
-      const target = pr.owner === f1 ? f2 : f1;
-      if (Math.hypot(pr.x - target.x, pr.y - (target.y - 68)) < pr.r + 30) {
-        applyHit(pr.owner, target, pr.dmg, 240, -180, true, pr.label || null, true);
-        projectiles.splice(i, 1);
-        continue;
+      if (!pr.visualOnly) {
+        const target = pr.owner === f1 ? f2 : f1;
+        if (Math.hypot(pr.x - target.x, pr.y - (target.y - 130)) < pr.r + 48) {
+          applyHit(pr.owner, target, pr.dmg, 340, -260, true, pr.label || null, true);
+          projectiles.splice(i, 1);
+          continue;
+        }
       }
-      if (pr.life <= 0 || pr.x < -60 || pr.x > ARENA_W + 60 || pr.y > FLOOR_Y + 30) {
+      if (pr.life <= 0 || pr.x < -80 || pr.x > ARENA_W + 80 || pr.y > FLOOR_Y + 40) {
         projectiles.splice(i, 1);
       }
     }
 
-    // Beams, afterimages, bursts
-    for (let i = beams.length - 1; i >= 0; i--) {
-      beams[i].life -= dt;
-      if (beams[i].life <= 0) beams.splice(i, 1);
-    }
-    for (let i = afterimages.length - 1; i >= 0; i--) {
-      afterimages[i].life -= dt;
-      if (afterimages[i].life <= 0) afterimages.splice(i, 1);
-    }
-    for (let i = bursts.length - 1; i >= 0; i--) {
-      bursts[i].life -= dt;
-      if (bursts[i].life <= 0) bursts.splice(i, 1);
-    }
-
-    // Particles, fireworks, floaters
+    // VFX decay
+    for (let i = beams.length - 1; i >= 0; i--) { beams[i].life -= dt; if (beams[i].life <= 0) beams.splice(i, 1); }
+    for (let i = afterimages.length - 1; i >= 0; i--) { afterimages[i].life -= dt; if (afterimages[i].life <= 0) afterimages.splice(i, 1); }
+    for (let i = bursts.length - 1; i >= 0; i--) { bursts[i].life -= dt; if (bursts[i].life <= 0) bursts.splice(i, 1); }
     for (let i = particles.length - 1; i >= 0; i--) {
-      const p = particles[i];
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.vy += 460 * dt;
-      p.life -= dt;
+      const p = particles[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 860 * dt; p.life -= dt;
       if (p.life <= 0) particles.splice(i, 1);
     }
+    for (let i = embers.length - 1; i >= 0; i--) {
+      const e = embers[i]; e.x += e.vx * dt; e.y += e.vy * dt; e.life -= dt;
+      if (e.life <= 0) embers.splice(i, 1);
+    }
     for (let i = fireworks.length - 1; i >= 0; i--) {
-      const fw = fireworks[i];
-      fw.x += fw.vx * dt;
-      fw.y += fw.vy * dt;
-      fw.vy += 70 * dt;
-      fw.life -= dt;
+      const fw = fireworks[i]; fw.x += fw.vx * dt; fw.y += fw.vy * dt; fw.vy += 95 * dt; fw.life -= dt;
       if (fw.life <= 0) fireworks.splice(i, 1);
     }
     for (let i = floaters.length - 1; i >= 0; i--) {
-      const fl = floaters[i];
-      fl.y -= 48 * dt;
-      fl.life -= dt;
+      const fl = floaters[i]; fl.y -= 68 * dt; fl.life -= dt;
       if (fl.life <= 0) floaters.splice(i, 1);
     }
 
     updateHud();
   }
 
-  // Draw articulated full-body arcade fighter (with back arm, super pose, and KO dizzy stars!)
+  function getPoseFrame(f) {
+    if (f.state === "punch") return 2;
+    if (f.state === "kick" || f.state === "sweep") return 3;
+    if (f.state === "uppercut" || f.state === "super" || f.state === "win") return 4;
+    if (f.state === "block" || f.state === "hurt" || f.state === "knockdown" || f.state === "dizzy" || f.state === "ko") return 5;
+    if (f.state === "walk") return Math.floor(elapsed * 9) % 2 === 0 ? 1 : 0;
+    if (f.state === "jump") return 3;
+    return 0;
+  }
+
   function drawFighter(f) {
+    const sheet = getFighterSprite(f.data);
+    const frame = getPoseFrame(f);
+    const sz = FIGHTER_DRAW_SIZE;
+
     ctx.save();
     ctx.translate(f.x, f.y);
 
-    // Ground shadow
-    const shScale = Math.max(0.4, 1 - (FLOOR_Y - f.y) / 240);
-    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    // Soft radial contact shadow on wet asphalt
+    const shScale = Math.max(0.35, 1 - (FLOOR_Y - f.y) / 360);
+    const shY = FLOOR_Y - f.y + 6;
+    const shGrad = ctx.createRadialGradient(0, shY, 6, 0, shY, 68 * shScale);
+    shGrad.addColorStop(0, "rgba(0, 0, 0, 0.62)");
+    shGrad.addColorStop(0.6, "rgba(0, 0, 0, 0.28)");
+    shGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.save();
+    ctx.translate(0, shY);
+    ctx.scale(1, 0.24);
+    ctx.fillStyle = shGrad;
     ctx.beginPath();
-    ctx.ellipse(0, FLOOR_Y - f.y + 4, 30 * shScale, 8 * shScale, 0, 0, Math.PI * 2);
+    ctx.arc(0, 0, 68 * shScale, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
 
-    // Flip horizontally to face opponent
+    // Wet-asphalt reflection
+    if (sheet && f.state !== "ko" && f.state !== "knockdown") {
+      ctx.save();
+      ctx.translate(0, (FLOOR_Y - f.y) * 2 + 12);
+      ctx.scale(f.facing, -0.3);
+      ctx.globalAlpha = 0.15 * shScale;
+      ctx.drawImage(sheet, frame * SPRITE_CELL, 0, SPRITE_CELL, SPRITE_CELL, -sz * 0.5, -sz, sz, sz);
+      ctx.restore();
+    }
+
     ctx.scale(f.facing, 1);
 
-    if (f.state === "ko") {
-      ctx.translate(0, -16);
-      ctx.rotate(-Math.PI / 2);
+    let scaleY = 1, scaleX = 1, offY = 0, rot = 0;
+    if (f.state === "idle") {
+      offY = Math.sin(elapsed * 7 + f.side) * 3.5;
+      scaleY = 1 + Math.sin(elapsed * 7 + f.side) * 0.014;
+    } else if (f.state === "crouch") {
+      scaleY = 0.76; scaleX = 1.08;
+    } else if (f.state === "sweep") {
+      scaleY = 0.78; rot = 0.16;
+    } else if (f.state === "dizzy") {
+      rot = Math.sin(elapsed * 8) * 0.15;
     } else if (f.state === "hurt") {
-      ctx.rotate(-0.18);
+      rot = -0.18;
+    } else if (f.state === "ko" || f.state === "knockdown") {
+      ctx.translate(0, -26);
+      rot = -Math.PI / 2;
+    } else if (f.state === "win") {
+      offY = -Math.abs(Math.sin(elapsed * 8)) * 22;
     }
 
-    const walkSwing = f.state === "walk" ? Math.sin(elapsed * 16) * 14 : 0;
-    const idleBob = f.state === "idle" ? Math.sin(elapsed * 6 + f.side) * 2.5 : 0;
-    const winJump = f.state === "win" ? -Math.abs(Math.sin(elapsed * 9)) * 18 : 0;
-    ctx.translate(0, idleBob + winJump);
+    ctx.translate(0, offY);
+    ctx.rotate(rot);
+    ctx.scale(scaleX, scaleY);
 
-    // Super charge or casting aura
+    // Super aura ONLY when Super >= 100 or firing (clean grounded boots otherwise!)
     if ((f.superMeter >= 100 || f.state === "super") && f.state !== "ko") {
       const isCast = f.state === "super";
+      ctx.save();
+      ctx.shadowColor = isCast ? "#fde047" : f.data.color;
+      ctx.shadowBlur = isCast ? 36 : 20;
       ctx.strokeStyle = isCast ? "#fde047" : f.data.color;
       ctx.lineWidth = isCast ? 5 : 3;
-      ctx.globalAlpha = isCast ? 0.85 : (0.45 + 0.35 * Math.sin(elapsed * 14));
+      ctx.globalAlpha = isCast ? 0.85 : (0.35 + 0.35 * Math.sin(elapsed * 14));
       ctx.beginPath();
-      ctx.ellipse(0, -64, isCast ? 48 : 38, isCast ? 76 : 66, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, -125, isCast ? 88 : 66, isCast ? 136 : 120, 0, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.globalAlpha = 1;
+      ctx.restore();
     }
 
-    // Back Arm + Back Glove (drawn behind torso for proper fighting guard!)
-    ctx.strokeStyle = f.data.shirt;
-    ctx.lineWidth = 9;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    let bgX = -18, bgY = -60 + walkSwing * 0.35;
-    if (f.state === "super" || f.state === "win") {
-      bgX = -26; bgY = -104;
-      ctx.moveTo(-10, -72);
-      ctx.lineTo(bgX, bgY);
-    } else if (f.state === "block") {
-      bgX = 14; bgY = -82;
-      ctx.moveTo(-8, -70);
-      ctx.lineTo(bgX, bgY);
-    } else {
-      ctx.moveTo(-10, -70);
-      ctx.lineTo(bgX, bgY);
-    }
-    ctx.stroke();
-    ctx.fillStyle = f.side === 1 ? "#d97706" : "#be123c";
-    ctx.beginPath();
-    ctx.arc(bgX, bgY, 7.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.75)";
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-
-    // Back leg
-    ctx.strokeStyle = f.data.pants;
-    ctx.lineWidth = 11;
-    ctx.beginPath();
-    ctx.moveTo(-6, -40);
-    ctx.lineTo(-10 - walkSwing, -6);
-    ctx.stroke();
-
-    // Front leg (extends on KICK!)
-    ctx.beginPath();
-    ctx.moveTo(6, -40);
-    if (f.state === "kick") {
-      ctx.lineTo(54, -56);
-    } else {
-      ctx.lineTo(12 + walkSwing, -6);
-    }
-    ctx.stroke();
-
-    // Shoes (or Roller Skates for Samantha!)
-    ctx.fillStyle = f.data.hasSkates ? "#ec4899" : "#111827";
-    ctx.beginPath();
-    ctx.arc(-10 - walkSwing, -5, 6.5, 0, Math.PI * 2);
-    ctx.fill();
-    if (f.state === "kick") {
-      ctx.fillStyle = "#fde047";
-      ctx.beginPath();
-      ctx.arc(58, -56, 9, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.beginPath();
-      ctx.arc(12 + walkSwing, -5, 6.5, 0, Math.PI * 2);
-      ctx.fill();
+    // Draw palette-swapped MK sprite (grounded, NO constant neon sticker outline!)
+    if (sheet) {
+      ctx.save();
+      if (f.state === "hurt") {
+        ctx.filter = "brightness(1.45) sepia(0.4) saturate(1.8) hue-rotate(-25deg)";
+      } else if (f.superMeter >= 100 || f.state === "super") {
+        ctx.shadowColor = f.data.color;
+        ctx.shadowBlur = 14;
+      }
+      ctx.drawImage(sheet, frame * SPRITE_CELL, 0, SPRITE_CELL, SPRITE_CELL, -sz * 0.5, -sz + 8, sz, sz);
+      ctx.restore();
     }
 
-    // Torso
-    ctx.fillStyle = f.data.shirt;
-    drawRoundRect(ctx, -18, -82, 36, 46, 12);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.28)";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // Front Arm + Boxing Glove (extends on PUNCH, raises on SUPER/WIN!)
-    ctx.strokeStyle = f.data.shirt;
-    ctx.lineWidth = 10;
-    ctx.beginPath();
-    let fgX = 24, fgY = -56 - walkSwing * 0.4, fgR = 8;
-    if (f.state === "punch") {
-      fgX = 56; fgY = -74; fgR = 11;
-      ctx.moveTo(6, -72);
-      ctx.lineTo(52, -74);
-    } else if (f.state === "super" || f.state === "win") {
-      fgX = 28; fgY = -106; fgR = 10;
-      ctx.moveTo(8, -72);
-      ctx.lineTo(fgX, fgY);
-    } else if (f.state === "block") {
-      fgX = 25; fgY = -86; fgR = 9.5;
-      ctx.moveTo(6, -70);
-      ctx.lineTo(24, -84);
-    } else {
-      ctx.moveTo(4, -70);
-      ctx.lineTo(22, -56 - walkSwing * 0.4);
-    }
-    ctx.stroke();
-
-    // Fighting glove
-    ctx.fillStyle = f.side === 1 ? "#fbbf24" : "#f43f5e";
-    ctx.beginPath();
-    ctx.arc(fgX, fgY, fgR, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "#fff";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // Block energy shield
+    // Block energy guard arc
     if (f.state === "block") {
       ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 6;
+      ctx.shadowColor = "#38bdf8";
+      ctx.shadowBlur = 16;
       ctx.beginPath();
-      ctx.arc(28, -70, 32, -1.1, 1.1);
+      ctx.arc(46, -135, 58, -1.1, 1.1);
       ctx.stroke();
+      ctx.shadowBlur = 0;
     }
-
-    // Head (custom portrait clipped in crisp 1:1 circle!)
-    const headR = 26;
-    const headY = -104;
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(0, headY, headR, 0, Math.PI * 2);
-    ctx.closePath();
-    ctx.clip();
-    const img = avatarImages[f.data.id];
-    if (img && img.complete && img.naturalWidth > 0) {
-      ctx.drawImage(img, -headR, headY - headR, headR * 2, headR * 2);
-    } else {
-      ctx.fillStyle = f.data.color;
-      ctx.fillRect(-headR, headY - headR, headR * 2, headR * 2);
-    }
-    ctx.restore();
-
-    ctx.strokeStyle = f.side === 1 ? "#fbbf24" : "#f43f5e";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(0, headY, headR, 0, Math.PI * 2);
-    ctx.stroke();
 
     ctx.restore();
 
-    // Orbiting dizzy stars above KO'd fighter!
-    if (f.state === "ko") {
+    // Orbiting dizzy stars for KO or FINISH HIM!
+    if (f.state === "ko" || f.state === "dizzy") {
       ctx.save();
-      ctx.font = "16px serif";
+      ctx.font = "24px serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      const cx = f.x - f.facing * 92;
-      const cy = f.y - 36;
+      const cx = f.state === "ko" ? f.x - f.facing * 145 : f.x;
+      const cy = f.state === "ko" ? f.y - 54 : f.y - 255;
       for (let i = 0; i < 3; i++) {
-        const a = elapsed * 5 + (i * Math.PI * 2) / 3;
-        ctx.fillText("💫", cx + Math.cos(a) * 24, cy + Math.sin(a) * 9);
+        const a = elapsed * 6 + (i * Math.PI * 2) / 3;
+        ctx.fillText("💫", cx + Math.cos(a) * 38, cy + Math.sin(a) * 13);
       }
       ctx.restore();
     }
   }
 
   function drawStage(leftWorldX, topWorldY, worldW) {
-    // Tropical Melgar night sky filling full canvas height (zero black bars!)
-    const skyTop = Math.min(0, topWorldY - 20);
-    const sky = ctx.createLinearGradient(0, skyTop, 0, FLOOR_Y);
-    sky.addColorStop(0, "#070b22");
-    sky.addColorStop(0.55, "#251c54");
-    sky.addColorStop(1, "#70244e");
-    ctx.fillStyle = sky;
-    ctx.fillRect(leftWorldX - 20, skyTop, worldW + 40, FLOOR_Y - skyTop + 120);
+    // If slightly zoomed out on ultra-tall screens, mirror the stormy top sky strip seamlessly (ZERO seam / ZERO black void!)
+    if (topWorldY < 0 && stageImg.complete && stageImg.naturalWidth > 0) {
+      ctx.save();
+      ctx.scale(1, -1);
+      ctx.drawImage(stageImg, 0, 0, ARENA_W, 240, 0, 0, ARENA_W, 240);
+      ctx.restore();
+      const fog = ctx.createLinearGradient(0, topWorldY - 20, 0, 90);
+      fog.addColorStop(0, "rgba(7, 4, 12, 0.92)");
+      fog.addColorStop(0.55, "rgba(18, 9, 24, 0.45)");
+      fog.addColorStop(1, "rgba(18, 9, 24, 0)");
+      ctx.fillStyle = fog;
+      ctx.fillRect(leftWorldX - 20, topWorldY - 20, worldW + 40, -topWorldY + 115);
+    }
 
-    // Stars (visible in both landscape & tall portrait sky)
-    stars.forEach((s) => {
-      if (s.y < topWorldY - 20 || s.y > FLOOR_Y - 80) return;
-      const a = 0.4 + 0.55 * Math.sin(elapsed * 2.5 + s.tw);
-      ctx.fillStyle = `rgba(255,250,220,${a})`;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-      ctx.fill();
-    });
+    // Main AAA Mortal Kombat La Sultana Melgar Arena Backdrop!
+    if (stageImg.complete && stageImg.naturalWidth > 0) {
+      ctx.drawImage(stageImg, 0, 0, ARENA_W, ARENA_H);
+    } else {
+      ctx.fillStyle = "#0e0a16";
+      ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+    }
 
-    // Crisp circular Moon in the upper visible sky
-    const moonY = Math.min(58, topWorldY + 72);
-    ctx.fillStyle = "#fef3c7";
+    // Subtle warm amber bass glow + floating golden ♪ from the left picó speaker (no debug cyan circle!)
+    const beat = 0.5 + 0.5 * Math.sin(elapsed * 14);
+    const bassGrad = ctx.createRadialGradient(165, 485, 8, 165, 485, 72);
+    bassGrad.addColorStop(0, `rgba(251, 191, 36, ${0.14 + beat * 0.14})`);
+    bassGrad.addColorStop(1, "rgba(251, 191, 36, 0)");
+    ctx.fillStyle = bassGrad;
     ctx.beginPath();
-    ctx.arc(ARENA_W - 88, moonY, 24, 0, Math.PI * 2);
+    ctx.arc(165, 485, 72, 0, Math.PI * 2);
     ctx.fill();
 
-    // Fireworks
-    fireworks.forEach((fw) => {
-      ctx.globalAlpha = Math.max(0, fw.life);
-      ctx.fillStyle = fw.color;
+    const noteY = 395 - ((elapsed * 32) % 45);
+    ctx.fillStyle = `rgba(253, 224, 71, ${0.65 * (1 - ((elapsed * 32) % 45) / 45)})`;
+    ctx.font = "700 22px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("♪", 172 + Math.sin(elapsed * 5) * 9, noteY);
+
+    // Live rising fiery embers from the burning Año Viejo bonfire
+    embers.forEach((e) => {
+      ctx.globalAlpha = Math.max(0, Math.min(1, e.life));
+      ctx.fillStyle = e.life > 0.6 ? "#fde047" : "#f97316";
       ctx.beginPath();
-      ctx.arc(fw.x, fw.y, 3.2, 0, Math.PI * 2);
+      ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
       ctx.fill();
     });
     ctx.globalAlpha = 1;
 
-    // Sumapaz mountains
-    ctx.fillStyle = "#171a44";
-    ctx.beginPath();
-    ctx.moveTo(leftWorldX - 20, FLOOR_Y);
-    ctx.quadraticCurveTo(180, FLOOR_Y - 140, 390, FLOOR_Y - 62);
-    ctx.quadraticCurveTo(610, FLOOR_Y - 150, ARENA_W + 180, FLOOR_Y - 52);
-    ctx.lineTo(leftWorldX + worldW + 20, FLOOR_Y);
-    ctx.closePath();
-    ctx.fill();
-
-    // Barrio La Sultana Colombian facades
-    const buildings = [
-      { x: 18, w: 120, h: 120, col: "#db2777" },
-      { x: 152, w: 145, h: 138, col: "#ca8a04", tienda: true },
-      { x: 315, w: 130, h: 112, col: "#0d9488" },
-      { x: 465, w: 150, h: 130, col: "#ea580c" },
-      { x: 632, w: 146, h: 118, col: "#4f46e5" }
-    ];
-    buildings.forEach((b) => {
-      const ty = FLOOR_Y - b.h;
-      ctx.fillStyle = b.col;
-      ctx.globalAlpha = 0.72;
-      ctx.fillRect(b.x, ty, b.w, b.h);
-      ctx.globalAlpha = 0.95;
-      ctx.fillStyle = "#9a3412";
-      ctx.fillRect(b.x - 4, ty - 8, b.w + 8, 10);
-      ctx.fillStyle = "#fef08a";
-      for (let wx = b.x + 18; wx < b.x + b.w - 24; wx += 34) {
-        ctx.fillRect(wx, ty + 28, 16, 22);
-      }
-      if (b.tienda) {
-        ctx.fillStyle = "#111827";
-        ctx.fillRect(b.x + 6, ty + 6, b.w - 12, 18);
-        ctx.fillStyle = "#fde047";
-        ctx.font = "800 11px 'Plus Jakarta Sans', sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText("TIENDA LA SULTANA", b.x + b.w / 2, ty + 15);
-      }
-      ctx.globalAlpha = 1;
-    });
-
-    // Palm trees
-    [95, 420, 710].forEach((px, idx) => {
-      const ph = 125 + (idx % 2) * 24;
-      ctx.strokeStyle = "#451a03";
-      ctx.lineWidth = 7;
+    // Live New Year fireworks
+    fireworks.forEach((fw) => {
+      ctx.globalAlpha = Math.max(0, fw.life);
+      ctx.fillStyle = fw.color;
       ctx.beginPath();
-      ctx.moveTo(px, FLOOR_Y);
-      ctx.quadraticCurveTo(px + 10, FLOOR_Y - ph * 0.5, px + 4, FLOOR_Y - ph);
-      ctx.stroke();
-      ctx.fillStyle = "#15803d";
-      for (let a = -2.4; a <= 0.6; a += 0.65) {
-        ctx.save();
-        ctx.translate(px + 4, FLOOR_Y - ph);
-        ctx.rotate(a);
-        ctx.beginPath();
-        ctx.ellipse(22, 0, 24, 6, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
+      ctx.arc(fw.x, fw.y, 4, 0, Math.PI * 2);
+      ctx.fill();
     });
-
-    // Sidewalk Bafle (pulsing Colombian Fin de Año party speaker on left curb!)
-    const beat = 1 + 0.06 * Math.sin(elapsed * 14);
-    ctx.save();
-    ctx.translate(42, FLOOR_Y - 24);
-    ctx.scale(beat, beat);
-    ctx.fillStyle = "#0f172a";
-    drawRoundRect(ctx, -18, -28, 36, 52, 6);
-    ctx.fill();
-    ctx.strokeStyle = "#38bdf8";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = "#1e293b";
-    ctx.beginPath(); ctx.arc(0, 6, 11, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 2; ctx.stroke();
-    ctx.beginPath(); ctx.arc(0, -14, 6, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-    // Floating musical note from bafle
-    const noteY = FLOOR_Y - 58 - ((elapsed * 22) % 28);
-    ctx.fillStyle = "rgba(253, 224, 71, 0.85)";
-    ctx.font = "700 15px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("♪", 46 + Math.sin(elapsed * 6) * 5, noteY);
-
-    // Año Viejo doll sitting on a chair on the right curb!
-    ctx.save();
-    ctx.translate(ARENA_W - 44, FLOOR_Y);
-    // Wooden chair
-    ctx.fillStyle = "#78350f";
-    ctx.fillRect(-14, -22, 28, 5);
-    ctx.fillRect(-12, -22, 4, 22);
-    ctx.fillRect(8, -22, 4, 22);
-    // Straw body + checkered shirt
-    ctx.fillStyle = "#dc2626";
-    drawRoundRect(ctx, -11, -46, 22, 24, 5);
-    ctx.fill();
-    ctx.fillStyle = "#1d4ed8";
-    ctx.fillRect(-10, -22, 8, 16);
-    ctx.fillRect(2, -22, 8, 16);
-    // Sack head + sombrero
-    ctx.fillStyle = "#d6b588";
-    ctx.beginPath(); ctx.arc(0, -56, 11, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#f59e0b";
-    ctx.fillRect(-16, -65, 32, 4);
-    ctx.fillRect(-9, -73, 18, 9);
-    // Little sign "2026"
-    ctx.fillStyle = "#fef08a";
-    ctx.fillRect(-13, -38, 26, 11);
-    ctx.fillStyle = "#111827";
-    ctx.font = "800 8px sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("2026", 0, -32.5);
-    ctx.restore();
-
-    // Twinkling guirnaldas (main street string + optional high portrait string!)
-    const drawGuirnalda = (baseY, sag) => {
-      ctx.strokeStyle = "rgba(255,255,255,0.34)";
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(leftWorldX, baseY);
-      ctx.quadraticCurveTo(ARENA_W / 2, baseY + sag, leftWorldX + worldW, baseY);
-      ctx.stroke();
-      const cols = ["#fde047", "#f43f5e", "#4ade80", "#38bdf8"];
-      for (let i = 1; i < 16; i++) {
-        const t = i / 16;
-        const bx = ARENA_W * t;
-        const by = (1 - t) * (1 - t) * baseY + 2 * (1 - t) * t * (baseY + sag) + t * t * baseY;
-        const tw = 0.65 + 0.35 * Math.sin(elapsed * 5 + i + baseY);
-        ctx.globalAlpha = tw * 0.35;
-        ctx.fillStyle = cols[i % cols.length];
-        ctx.beginPath();
-        ctx.arc(bx, by + 3, 11, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = tw;
-        ctx.beginPath();
-        ctx.arc(bx, by + 3, 4.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-    };
-    drawGuirnalda(28, 46);
-    if (topWorldY < -140) {
-      drawGuirnalda(topWorldY + 34, 42);
-    }
-
-    // Street floor
-    ctx.fillStyle = "#1e293b";
-    ctx.fillRect(leftWorldX - 20, FLOOR_Y, worldW + 40, ARENA_H - FLOOR_Y + 60);
-    ctx.fillStyle = "#fbbf24";
-    ctx.fillRect(leftWorldX - 20, FLOOR_Y, worldW + 40, 5);
-    ctx.fillStyle = "rgba(255,255,255,0.35)";
-    for (let dx = 24; dx < ARENA_W; dx += 76) {
-      ctx.fillRect(dx, FLOOR_Y + 28, 38, 6);
-    }
-
-    // Location badge
-    ctx.fillStyle = "rgba(15,23,42,0.85)";
-    drawRoundRect(ctx, ARENA_W / 2 - 126, FLOOR_Y + 42, 252, 24, 8);
-    ctx.fill();
-    ctx.fillStyle = "#fde68a";
-    ctx.font = "800 12px 'Plus Jakarta Sans', sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("📍 ARENA LA SULTANA · MELGAR", ARENA_W / 2, FLOOR_Y + 54);
+    ctx.globalAlpha = 1;
   }
 
   function draw() {
     const { scale, offsetX, offsetY, topWorldY, leftWorldX, worldW } = getCameraMetrics();
     ctx.save();
     ctx.translate(offsetX, offsetY);
-    ctx.scale(scale, scale); // UNIFORM 1:1 scaling — ZERO distortion on phones or TVs!
+    ctx.scale(scale, scale);
 
     if (shakeTimer > 0) {
-      const m = shakeTimer * 26;
+      const m = shakeTimer * 36;
       ctx.translate((Math.random() - 0.5) * m, (Math.random() - 0.5) * m);
     }
 
     drawStage(leftWorldX, topWorldY, worldW);
 
-    // Dramatic dark-vignette Super Freeze spotlight when a Super fires
-    if (superFlashTimer > 0) {
-      ctx.fillStyle = `rgba(5, 7, 22, ${Math.min(0.55, superFlashTimer * 1.6)})`;
-      ctx.fillRect(leftWorldX - 20, topWorldY - 20, worldW + 40, ARENA_H - topWorldY + 80);
+    // Dramatic dark-crimson overlay during Super Freeze / FINISH HIM / FATALITY
+    const darkAlpha = Math.max(fatalityDark, superFlashTimer > 0 ? Math.min(0.62, superFlashTimer * 1.8) : 0);
+    if (darkAlpha > 0) {
+      ctx.fillStyle = phase === "fatality"
+        ? `rgba(48, 4, 8, ${darkAlpha})`
+        : `rgba(6, 4, 12, ${darkAlpha})`;
+      ctx.fillRect(leftWorldX - 40, topWorldY - 40, worldW + 80, ARENA_H - topWorldY + 120);
     }
 
     // Telegraphed lightning ground warnings
@@ -1464,57 +1598,49 @@
       const pct = 1 - h.timer / h.maxTimer;
       ctx.save();
       ctx.strokeStyle = "#fde047";
-      ctx.lineWidth = 3;
-      ctx.globalAlpha = 0.5 + 0.5 * Math.sin(elapsed * 32);
+      ctx.lineWidth = 4;
+      ctx.globalAlpha = 0.55 + 0.45 * Math.sin(elapsed * 32);
       ctx.beginPath();
-      ctx.ellipse(h.x, FLOOR_Y + 2, h.radius * (0.4 + 0.6 * pct), 12, 0, 0, Math.PI * 2);
+      ctx.ellipse(h.x, FLOOR_Y + 4, h.radius * (0.4 + 0.6 * pct), 18, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.fillStyle = "rgba(253, 224, 71, 0.22)";
       ctx.fill();
-      ctx.font = "800 18px sans-serif";
-      ctx.fillStyle = "#fde047";
-      ctx.textAlign = "center";
-      ctx.fillText("⚡", h.x, FLOOR_Y - 14);
       ctx.restore();
     });
 
-    // Dash speed afterimages
+    // Dash / Fatality speed afterimages
     afterimages.forEach((ai) => {
+      const sh = getFighterSprite(ai.fighter);
+      if (!sh) return;
       ctx.save();
-      ctx.globalAlpha = (ai.life / ai.maxLife) * 0.42;
-      ctx.fillStyle = ai.color;
-      ctx.beginPath();
-      ctx.ellipse(ai.x, ai.y - 62, 22, 46, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.translate(ai.x, ai.y);
+      ctx.scale(ai.facing, 1);
+      ctx.globalAlpha = (ai.life / ai.maxLife) * 0.45;
+      ctx.drawImage(sh, ai.frame * SPRITE_CELL, 0, SPRITE_CELL, SPRITE_CELL, -FIGHTER_DRAW_SIZE * 0.5, -FIGHTER_DRAW_SIZE + 8, FIGHTER_DRAW_SIZE, FIGHTER_DRAW_SIZE);
       ctx.restore();
     });
 
-    // Super beams & jagged multi-segment thunderbolts
+    // Jagged multi-segment thunderbolts & neon laser beams
     beams.forEach((b) => {
       ctx.save();
-      const alpha = Math.min(1, (b.life / (b.maxLife || 0.45)) * 1.5);
-      ctx.globalAlpha = alpha;
+      ctx.globalAlpha = Math.min(1, (b.life / (b.maxLife || 0.45)) * 1.5);
       if (b.kind === "lightning" && b.pts) {
-        // Outer golden glow
-        ctx.strokeStyle = "#f59e0b";
-        ctx.lineWidth = 22;
+        ctx.strokeStyle = b.color === "#ef4444" ? "#dc2626" : "#f59e0b";
+        ctx.lineWidth = 30;
         ctx.lineJoin = "round";
         ctx.lineCap = "round";
         ctx.beginPath();
         b.pts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
         ctx.stroke();
-        // Inner yellow bolt
-        ctx.strokeStyle = "#fde047";
-        ctx.lineWidth = 11;
+        ctx.strokeStyle = b.color;
+        ctx.lineWidth = 14;
         ctx.stroke();
-        // White hot core
         ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 4;
+        ctx.lineWidth = 5;
         ctx.stroke();
       } else {
-        // Glowing multi-layer neon laser (Eduardo)
         ctx.fillStyle = "rgba(56, 189, 248, 0.35)";
-        ctx.fillRect(b.x, b.y - 10, b.w, b.h + 20);
+        ctx.fillRect(b.x, b.y - 14, b.w, b.h + 28);
         ctx.fillStyle = b.color;
         ctx.fillRect(b.x, b.y, b.w, b.h);
         ctx.fillStyle = "#ffffff";
@@ -1523,41 +1649,38 @@
       ctx.restore();
     });
 
-    // Expanding ∞ shockwave rings (Chorrocientosmil)
+    // Expanding ∞ shockwave rings
     shockwaves.forEach((sw) => {
       ctx.save();
-      const alpha = Math.max(0, 1 - sw.r / sw.maxR);
-      ctx.globalAlpha = alpha;
+      ctx.globalAlpha = Math.max(0, 1 - sw.r / sw.maxR);
       ctx.strokeStyle = sw.color;
-      ctx.lineWidth = 8;
+      ctx.lineWidth = 10;
       ctx.beginPath();
       ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
       ctx.stroke();
       ctx.fillStyle = "#fde047";
-      ctx.font = "900 30px 'Bangers', sans-serif";
+      ctx.font = "900 44px 'Cinzel', serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("∞", sw.x + sw.r * 0.7, sw.y - 16);
-      ctx.fillText("∞", sw.x - sw.r * 0.7, sw.y - 16);
+      ctx.fillText("∞", sw.x + sw.r * 0.7, sw.y - 20);
+      ctx.fillText("∞", sw.x - sw.r * 0.7, sw.y - 20);
       ctx.restore();
     });
 
-    // Fighters
+    // Kombatants!
     drawFighter(f1);
     drawFighter(f2);
 
-    // Projectiles (including custom crispy golden buñuelo fireball!)
+    // Projectiles
     projectiles.forEach((pr) => {
       ctx.save();
       ctx.translate(pr.x, pr.y);
       if (pr.custom === "bunuelo") {
-        // Flame trail
-        ctx.fillStyle = "rgba(249, 115, 22, 0.55)";
+        ctx.fillStyle = "rgba(249, 115, 22, 0.6)";
         ctx.beginPath();
-        ctx.ellipse(-Math.sign(pr.vx) * 20, 0, 26, 15, 0, 0, Math.PI * 2);
+        ctx.ellipse(-Math.sign(pr.vx || 1) * 24, 0, 38, 22, 0, 0, Math.PI * 2);
         ctx.fill();
-        // Crispy golden-brown buñuelo sphere
-        const g = ctx.createRadialGradient(-7, -7, 3, 0, 0, pr.r);
+        const g = ctx.createRadialGradient(-10, -10, 4, 0, 0, pr.r);
         g.addColorStop(0, "#fde047");
         g.addColorStop(0.55, "#d97706");
         g.addColorStop(1, "#78350f");
@@ -1566,29 +1689,23 @@
         ctx.arc(0, 0, pr.r, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = "#fef08a";
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = 3;
         ctx.stroke();
-        // Crispy texture dots
-        ctx.fillStyle = "rgba(120, 53, 15, 0.45)";
-        ctx.beginPath(); ctx.arc(6, -6, 3, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(-8, 7, 2.5, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(9, 8, 2.2, 0, Math.PI * 2); ctx.fill();
       } else {
-        ctx.fillStyle = "rgba(251, 191, 36, 0.32)";
+        ctx.fillStyle = "rgba(220, 38, 38, 0.35)";
         ctx.beginPath();
-        ctx.arc(0, 0, pr.r + 4, 0, Math.PI * 2);
+        ctx.arc(0, 0, pr.r + 8, 0, Math.PI * 2);
         ctx.fill();
         ctx.rotate(pr.spin);
-        ctx.fillStyle = "#ffffff";
-        ctx.font = "34px serif";
+        ctx.font = "52px serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(pr.emoji, 0, 2);
+        ctx.fillText(pr.emoji, 0, 3);
       }
       ctx.restore();
     });
 
-    // Comic impact starbursts
+    // Arcade impact starbursts
     bursts.forEach((b) => {
       ctx.save();
       const pct = 1 - b.life / b.maxLife;
@@ -1600,7 +1717,7 @@
       ctx.beginPath();
       const spikes = 8;
       for (let i = 0; i < spikes * 2; i++) {
-        const rad = i % 2 === 0 ? r : r * 0.42;
+        const rad = i % 2 === 0 ? r : r * 0.4;
         const a = (i * Math.PI) / spikes;
         if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
         else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
@@ -1614,24 +1731,30 @@
       ctx.restore();
     });
 
-    // Hit particles
+    // Directional MK impact sparks & crimson droplets (velocity-aligned streaks!)
     particles.forEach((p) => {
-      ctx.globalAlpha = Math.max(0, p.life * 1.6);
-      ctx.fillStyle = p.color;
+      const spd = Math.hypot(p.vx, p.vy) || 1;
+      const nx = p.vx / spd;
+      const ny = p.vy / spd;
+      ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 2.2));
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = p.w;
+      ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x - nx * p.len, p.y - ny * p.len);
+      ctx.stroke();
     });
     ctx.globalAlpha = 1;
 
-    // Comic impact floaters
+    // Impact callouts
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     floaters.forEach((fl) => {
       ctx.globalAlpha = Math.max(0, fl.life / fl.maxLife);
-      ctx.font = `900 ${fl.size}px 'Bangers', sans-serif`;
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = "#090d1f";
+      ctx.font = `900 ${fl.size}px 'Cinzel', 'Teko', sans-serif`;
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = "#090408";
       ctx.strokeText(fl.text, fl.x, fl.y);
       ctx.fillStyle = fl.color;
       ctx.fillText(fl.text, fl.x, fl.y);
@@ -1661,7 +1784,7 @@
   });
   window.addEventListener("keyup", (e) => { keys[e.code] = false; });
 
-  // Touch Arcade Pad bindings (bulletproof multi-touch with Pointer Capture!)
+  // Bulletproof multi-touch Arcade Pad with Pointer Capture
   document.querySelectorAll(".pad-btn").forEach((btn) => {
     const act = btn.dataset.act;
     const onDown = (e) => {
@@ -1695,6 +1818,7 @@
   btnExitFight.addEventListener("click", () => {
     running = false;
     if (rafId) cancelAnimationFrame(rafId);
+    SFX.stopMusic();
     clearAllTimers();
     resetInputs();
     showScreen(screenMenu);
@@ -1704,7 +1828,7 @@
     const w = lastWinner || p1Data;
     const isHttp = window.location.protocol.startsWith("http");
     const linkPart = isHttp ? `\n${window.location.href}` : "";
-    const msg = `🥊 ¡K.O. EN MENDOZA KOMBAT! 🏆\n${w.name} ganó (${p1Wins}-${p2Wins}) con "${w.superName}" en Barrio La Sultana, Melgar! 🎆\n\n¿Quién se atreve a retarme hoy? 👇${linkPart}`;
+    const msg = `🐉 ¡${w.fatalityName} EN MENDOZA KOMBAT! 🩸\n${w.name} ganó (${p1Wins}-${p2Wins}) en Barrio La Sultana, Melgar! 🎆\n\n¿Quién se atreve a retarme hoy? 👇${linkPart}`;
     if (navigator.share && isHttp) {
       navigator.share({ title: "MENDOZA KOMBAT · La Sultana", text: msg }).catch((err) => {
         if (err && err.name === "AbortError") return;

@@ -3,96 +3,100 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <title>MENDOZA KOMBAT · La Sultana, Melgar</title>
-  <meta name="description" content="Juego oficial de peleas 1v1 de la Familia Mendoza en el barrio La Sultana, Melgar. 15 peleadores con súper poderes colombianos." />
-  <meta name="theme-color" content="#0b0f24" />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🥊</text></svg>" />
+  <title>MENDOZA KOMBAT · Edición Mortal La Sultana</title>
+  <meta name="description" content="Mendoza Kombat: juego de peleas 1v1 estilo Mortal Kombat con los 15 familiares Mendoza en Barrio La Sultana, Melgar." />
+  <meta name="theme-color" content="#08050a" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Teko:wght@600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body>
   <div id="app">
-    <!-- TOP BAR (hidden during fight for full 100dvh arena) -->
+    <!-- TOP BAR (hidden during fight for pure arcade 100dvh) -->
     <header class="topbar">
       <div class="brand">
-        <span class="badge-live">🥊 EDICIÓN 2027</span>
-        <span class="brand-loc">La Sultana · Melgar</span>
+        <span class="badge-mk">🐉 EDICIÓN MORTAL 2027</span>
+        <span class="brand-loc">ARENA LA SULTANA · MELGAR</span>
       </div>
       <div class="top-actions">
         <button id="btnMute" class="icon-btn" type="button" aria-label="Sonido">🔊</button>
       </div>
     </header>
 
-    <!-- SCREEN 1: CHARACTER SELECTOR (P1 VS P2) -->
+    <!-- SCREEN 1: MORTAL KOMBAT CHARACTER SELECT -->
     <main id="screenMenu" class="screen active">
       <section class="hero">
         <h1 class="hero-title">MENDOZA <span>KOMBAT</span></h1>
-        <p class="hero-sub">Elige 2 familiares, reparte puños y suelta tu Súper Poder en Barrio La Sultana.</p>
+        <p class="hero-sub">Elige tu kombatiente · Uppercuts, Barridas, Súper Poderes y <strong>FATALITIES</strong> en Barrio La Sultana.</p>
       </section>
 
       <!-- Mode & CPU Difficulty -->
       <section class="mode-row">
-        <button class="mode-btn active" data-mode="cpu" type="button">🤖 1P vs CPU</button>
-        <button class="mode-btn" data-mode="2p" type="button">👥 2P (Mismo PC)</button>
+        <button class="mode-btn active" data-mode="cpu" type="button">⚔️ 1P vs CPU</button>
+        <button class="mode-btn" data-mode="2p" type="button">🔥 2P (Mismo PC)</button>
         <select id="cpuDiff" class="diff-select" aria-label="Dificultad CPU">
-          <option value="easy">💛 CPU Fácil</option>
-          <option value="normal" selected>🔥 CPU Normal</option>
-          <option value="hard">💀 CPU Bravo</option>
+          <option value="easy">🟡 Novato</option>
+          <option value="normal" selected>🔥 Guerrero</option>
+          <option value="hard">💀 Maestro MK</option>
         </select>
       </section>
 
-      <!-- VS Matchup Card -->
+      <!-- VS Face-Off Card -->
       <section class="vs-card">
         <button id="slotP1" class="fighter-slot active-slot" type="button">
           <span class="slot-tag p1-tag">JUGADOR 1</span>
-          <img id="p1Avatar" src="" alt="" />
+          <div class="slot-avatar-ring p1-ring">
+            <img id="p1Avatar" src="" alt="" />
+          </div>
           <strong id="p1Name">Abuela Sergina</strong>
-          <small id="p1Super">¡LA CHANCLA VOLADORA!</small>
+          <small id="p1Super">¡CHANCLETALITY!</small>
         </button>
 
         <div class="vs-mid">
           <span class="vs-letters">VS</span>
-          <button id="btnRandom" class="mini-rand" type="button" title="Pelea al azar">🎲 Azar</button>
+          <button id="btnRandom" class="mini-rand" type="button" title="Combate al azar">🎲 Azar</button>
         </div>
 
         <button id="slotP2" class="fighter-slot" type="button">
           <span class="slot-tag p2-tag" id="p2Tag">RIVAL (CPU)</span>
-          <img id="p2Avatar" src="" alt="" />
+          <div class="slot-avatar-ring p2-ring">
+            <img id="p2Avatar" src="" alt="" />
+          </div>
           <strong id="p2Name">Carlos</strong>
-          <small id="p2Super">¡RODILLAZO CRÍTICO!</small>
+          <small id="p2Super">¡RODILLALITY!</small>
         </button>
       </section>
 
       <button id="btnFight" class="cta-fight" type="button">
-        🥊 ¡A PELEAR EN LA SULTANA!
+        ⚔️ ¡TEST YOUR MIGHT · PELEAR!
       </button>
 
-      <!-- 15 Fighters Roster -->
+      <!-- 15 Kombatants Roster -->
       <section class="roster-wrap">
         <div class="roster-head">
-          <h3 id="pickPrompt">Eligiendo: <span>JUGADOR 1</span></h3>
-          <span class="roster-hint">15 Mendoza 👇</span>
+          <h3 id="pickPrompt">ELIGIENDO: <span>JUGADOR 1</span></h3>
+          <span class="roster-hint">15 KOMBATIENTES MENDOZA</span>
         </div>
         <div id="rosterGrid" class="roster-grid"></div>
       </section>
 
       <footer class="viral-credit">
-        🎮 Juego personalizado por <strong>Eduardo Mendoza</strong> · 2027
+        🐉 <strong>MENDOZA KOMBAT</strong> · Creado por <strong>Eduardo Mendoza</strong> · La Sultana, Melgar
       </footer>
     </main>
 
-    <!-- SCREEN 2: LIVE 1v1 FIGHT ARENA -->
+    <!-- SCREEN 2: LIVE MORTAL KOMBAT 1v1 ARENA -->
     <section id="screenFight" class="screen screen-fight">
-      <!-- Classic Arcade Fighter HUD -->
+      <!-- Authentic MK Beveled Metallic HUD -->
       <div class="fight-hud">
         <div class="fighter-hud left">
           <div class="fh-top">
             <img id="hudP1Img" class="fh-img" src="" alt="" />
             <div class="fh-meta">
               <div class="fh-name-row">
-                <strong id="hudP1Name">Abuela Sergina</strong>
+                <strong id="hudP1Name">ABUELA SERGINA</strong>
                 <span id="hudP1Dots" class="round-dots">○ ○</span>
               </div>
               <div class="hp-track">
@@ -110,8 +114,8 @@
         </div>
 
         <div class="hud-center">
-          <div id="hudRound" class="hud-round">R1</div>
-          <div id="hudTimer" class="hud-timer">60</div>
+          <div id="hudRound" class="hud-round">RONDA 1</div>
+          <div id="hudTimer" class="hud-timer">99</div>
           <div class="hud-mini-btns">
             <button id="btnMuteFight" class="mini-btn" type="button" aria-label="Sonido">🔊</button>
             <button id="btnExitFight" class="mini-btn" type="button" aria-label="Salir">✕</button>
@@ -123,7 +127,7 @@
             <div class="fh-meta">
               <div class="fh-name-row">
                 <span id="hudP2Dots" class="round-dots">○ ○</span>
-                <strong id="hudP2Name">Carlos</strong>
+                <strong id="hudP2Name">CARLOS</strong>
               </div>
               <div class="hp-track">
                 <div id="hudP2Trail" class="hp-trail"></div>
@@ -144,6 +148,8 @@
       <!-- Canvas Stage -->
       <div id="arenaWrap" class="arena-wrap">
         <canvas id="fightCanvas"></canvas>
+        <div id="comboP1" class="combo-counter left"><strong>3 HITS</strong><span>28% DAÑO</span></div>
+        <div id="comboP2" class="combo-counter right"><strong>3 HITS</strong><span>28% DAÑO</span></div>
         <div id="announceOverlay" class="announce-overlay" aria-live="polite"></div>
         <div id="superCallout" class="super-callout"></div>
         <div id="waToast" class="wa-toast" aria-live="polite">
@@ -153,13 +159,19 @@
             <span>¡Dios te bendiga, mijo! Feliz Año Nuevo 🙏🌹</span>
           </div>
         </div>
+        <!-- Classic MK "TOASTY!" / "¡SABROSO!" Corner Pop-In -->
+        <div id="toastyPop" class="toasty-pop" aria-hidden="true">
+          <img src="assets/portrait_male.png" alt="" />
+          <span>¡SABROSO! 🔥</span>
+        </div>
       </div>
 
-      <!-- Touch Arcade Controls (Mobile + Tablet) -->
+      <!-- Touch Arcade Controls (Mobile & Tablet) -->
       <div id="touchPad" class="touch-pad">
         <div class="pad-left">
           <button class="pad-btn" data-act="left" type="button">◀</button>
-          <button class="pad-btn pad-jump" data-act="jump" type="button">▲</button>
+          <button class="pad-btn pad-jump" data-act="jump" type="button">▲<span>Saltar</span></button>
+          <button class="pad-btn pad-crouch" data-act="crouch" type="button">▼<span>Agachar</span></button>
           <button class="pad-btn" data-act="right" type="button">▶</button>
         </div>
         <div class="pad-right">
@@ -170,43 +182,46 @@
         </div>
       </div>
 
-      <!-- Compact Keyboard Hint (Desktop) -->
+      <!-- Desktop 2P Keyboard Legend (Single Crisp Line) -->
       <div id="kbLegend" class="kb-legend">
-        <span><strong>P1:</strong> A/D Mover · W Saltar · S Cubrir · F Puño · G Patada · H Súper</span>
-        <span id="kbP2"><strong>P2:</strong> ←/→ Mover · ↑ Saltar · ↓ Cubrir · K Puño · L Patada · Enter Súper</span>
+        <span><strong>P1:</strong> A/D Mover · W Saltar · S+F Gancho · S+G Barrida · E/Shift Cubrir · F/G Golpes · H Súper</span>
+        <span id="kbP2"><strong>P2:</strong> ←/→ Mover · ↑ Saltar · ↓+K Gancho · ↓+L Barrida · M Cubrir · K/L Golpes · Enter Súper</span>
       </div>
     </section>
 
-    <!-- SCREEN 3: VICTORY / KO SCREEN -->
+    <!-- SCREEN 3: MORTAL KOMBAT VICTORY / FATALITY SCREEN -->
     <section id="screenWin" class="screen">
       <div class="win-card">
-        <div class="win-badge">🏆 K.O. OFICIAL · MENDOZA KOMBAT 2027</div>
-        <img id="winAvatar" class="win-avatar" src="" alt="" />
-        <h2 id="winTitle" class="win-title">¡GANÓ ABUELA SERGINA!</h2>
+        <div id="winBadge" class="win-badge">🩸 FATALITY · MENDOZA KOMBAT 2027</div>
+        <div class="win-avatar-ring">
+          <img id="winAvatar" class="win-avatar" src="" alt="" />
+        </div>
+        <h2 id="winTitle" class="win-title">ABUELA SERGINA WINS</h2>
+        <div id="winSub" class="win-sub">¡CHANCLETALITY!</div>
         <p id="winQuote" class="win-quote"></p>
 
         <div class="win-stats">
           <div class="stat"><span>Rondas</span><strong id="winRounds">2 - 0</strong></div>
-          <div class="stat"><span>Mejor Combo</span><strong id="winCombo">4</strong></div>
-          <div class="stat"><span>Súpers</span><strong id="winSupers">1</strong></div>
+          <div class="stat"><span>Mejor Combo</span><strong id="winCombo">4 HITS</strong></div>
+          <div class="stat"><span>Remates</span><strong id="winSupers">1</strong></div>
         </div>
 
         <div class="win-actions">
-          <button id="btnRematch" class="cta-fight" type="button">🔁 ¡REVANCHA YA!</button>
-          <button id="btnRandomNext" class="cta-gold" type="button">🎲 Pelea al azar</button>
-          <button id="btnShareWA" class="cta-wa" type="button">📲 Presumir K.O. en WhatsApp</button>
-          <button id="btnBackSelect" class="cta-ghost" type="button">👥 Cambiar peleadores</button>
+          <button id="btnRematch" class="cta-fight" type="button">⚔️ ¡REVANCHA MORTAL!</button>
+          <button id="btnRandomNext" class="cta-gold" type="button">🎲 Combate al Azar</button>
+          <button id="btnShareWA" class="cta-wa" type="button">📲 Presumir FATALITY en WhatsApp</button>
+          <button id="btnBackSelect" class="cta-ghost" type="button">👥 Elegir otros kombatientes</button>
         </div>
 
         <div class="viral-credit compact">
-          🎮 Hecho por <strong>Eduardo</strong> · ¿Quieres un juego de peleas de tu familia?
+          🐉 <strong>MENDOZA KOMBAT</strong> · ¿Quieres un juego tipo Mortal Kombat de tu familia?
         </div>
       </div>
     </section>
   </div>
 
-  <script src="characters.js?v=4"></script>
-  <script src="sound.js?v=4"></script>
-  <script src="game.js?v=4"></script>
+  <script src="characters.js?v=6"></script>
+  <script src="sound.js?v=6"></script>
+  <script src="game.js?v=6"></script>
 </body>
 </html>
