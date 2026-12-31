@@ -90,10 +90,10 @@
   function isSkinOrSilverHair(r, g, b) {
     // Preserve warm Latino/natural skin tones
     if (r > 92 && g > 50 && b > 30 && r > g && g > b && (r - b) > 20 && (r - g) < 88) return true;
-    // Preserve white/silver hair & bright hand-wraps
+    // Preserve white/silver/gray hair & neutral hand-wraps (all brightness levels above deep black)
     const maxC = Math.max(r, g, b);
     const minC = Math.min(r, g, b);
-    if (maxC > 165 && (maxC - minC) < 28) return true;
+    if (maxC > 75 && (maxC - minC) < 32) return true;
     return false;
   }
 
@@ -267,11 +267,13 @@
     });
   }
 
-  slotP1.addEventListener("click", () => { activeSlot = 1; updateMatchupUI(); });
-  slotP2.addEventListener("click", () => { activeSlot = 2; updateMatchupUI(); });
+  slotP1.addEventListener("click", () => { SFX.unlock(); SFX.select(); activeSlot = 1; updateMatchupUI(); });
+  slotP2.addEventListener("click", () => { SFX.unlock(); SFX.select(); activeSlot = 2; updateMatchupUI(); });
 
   document.querySelectorAll(".mode-btn").forEach((b) => {
     b.addEventListener("click", () => {
+      SFX.unlock();
+      SFX.select();
       document.querySelectorAll(".mode-btn").forEach((x) => x.classList.remove("active"));
       b.classList.add("active");
       mode = b.dataset.mode;
@@ -525,14 +527,14 @@
     updateHud();
     SFX.gong(`Ronda ${roundNum}`);
     SFX.startMusic();
-    showAnnounce(`RONDA ${roundNum}`, 0.78, false);
+    showAnnounce(`RONDA ${roundNum}`, 0.95, false);
     roundIntroTimer = setTimeout(() => {
       roundIntroTimer = null;
       if (running && phase === "intro") {
         SFX.gong("¡Peleen!");
-        showAnnounce("¡PELEEN!", 0.58, true);
+        showAnnounce("¡PELEEN!", 0.62, true);
       }
-    }, 800);
+    }, 1050);
 
     lastTs = performance.now();
     if (rafId) cancelAnimationFrame(rafId);
@@ -557,6 +559,11 @@
     hudP1Trail.style.width = `${h1}%`;
     hudP2Fill.style.width = `${h2}%`;
     hudP2Trail.style.width = `${h2}%`;
+    const p1Danger = h1 > 0 && h1 <= 25;
+    const p2Danger = h2 > 0 && h2 <= 25;
+    if (hudP1Fill.parentElement) hudP1Fill.parentElement.classList.toggle("danger", p1Danger);
+    if (hudP2Fill.parentElement) hudP2Fill.parentElement.classList.toggle("danger", p2Danger);
+    if (SFX.setDangerMode) SFX.setDangerMode(p1Danger || p2Danger);
 
     const isFinish = phase === "finish_him" && finishWinner === f1;
     const p1Ready = f1.superMeter >= 100 || isFinish;
@@ -654,11 +661,16 @@
     const blockMult = isSuper ? 0.38 : 0.22;
     const dmg = Math.max(2, Math.round(rawDamage * attacker.data.power * (blocked ? blockMult : 1)));
 
+    const prevAttSuper = attacker.superMeter;
+    const prevDefSuper = defender.superMeter;
     defender.hp = Math.max(0, defender.hp - dmg);
     if (!isSuper) {
       attacker.superMeter = Math.min(100, attacker.superMeter + (isHeavy ? 18 : 12));
     }
     defender.superMeter = Math.min(100, defender.superMeter + 10);
+    if ((prevAttSuper < 100 && attacker.superMeter >= 100) || (prevDefSuper < 100 && defender.superMeter >= 100)) {
+      if (SFX.superReady) SFX.superReady();
+    }
 
     const hitX = (attacker.x + defender.x) * 0.5;
     const hitY = isSweep ? defender.y - 36 : defender.y - 135;
@@ -671,14 +683,17 @@
       addFloater(defender.x, defender.y - 220, isSuper ? "¡BLOQUEO SÚPER! 🛡️" : "¡BLOQUEO! 🛡️", "#93c5fd", 26);
     } else {
       if (isUppercut) SFX.uppercut();
-      else isHeavy ? SFX.kick() : SFX.punch();
+      else if (isSuper && SFX.superHit) SFX.superHit();
+      else isHeavy ? SFX.kick(attacker.combo + 1) : SFX.punch(attacker.combo + 1);
 
       if (isSweep) {
         // Real MK knockdown flat on the wet asphalt!
         defender.state = "knockdown";
-        defender.stateTimer = 0.65;
-        defender.vx = attacker.facing * 180;
-        defender.vy = -120;
+        defender.stateTimer = 0.72;
+        defender.vx = attacker.facing * 170;
+        defender.vy = -110;
+        SFX.knockdown();
+        spawnParticles(defender.x, FLOOR_Y, "#94a3b8", 12, 210, 0);
       } else {
         defender.state = "hurt";
         // Generous MK hitstun so Punch -> Punch -> Kick / Uppercut combos truly link!
@@ -782,15 +797,22 @@
 
   function triggerKO(winner, loser, isFatality = false) {
     phase = "ko";
-    phaseTimer = 2.1;
+    phaseTimer = 2.25;
     hitStop = 0.14;
     shakeTimer = 0.38;
     loser.hp = 0;
     loser.state = "ko";
-    loser.vy = -440;
-    loser.vx = winner.facing * 360;
+    loser.vy = -260;
+    loser.vx = winner.facing * 240;
     winner.state = "win";
-    SFX.ko();
+    const isFlawless = winner.hp >= 100;
+    SFX.ko(isFlawless);
+    scheduleExtra(() => {
+      if (running && loser.state === "ko") {
+        SFX.knockdown();
+        spawnParticles(loser.x, FLOOR_Y, "#94a3b8", 16, 240, 0);
+      }
+    }, 340);
     spawnFirework();
     spawnFirework();
 
@@ -799,7 +821,10 @@
     lastWinner = winner;
     updateHud();
 
-    showAnnounce(isFatality ? `¡${winner.data.fatalityName}!` : `K.O.! ¡${winner.data.name.toUpperCase()}!`, 1.9, true);
+    const msg = isFatality
+      ? `¡${winner.data.fatalityName}!`
+      : (isFlawless ? `¡FLAWLESS VICTORY · ${winner.data.name.toUpperCase()}!` : `K.O.! ¡${winner.data.name.toUpperCase()}!`);
+    showAnnounce(msg, 2.0, true);
   }
 
   function castSuper(f, opp) {
@@ -826,6 +851,7 @@
       projectiles.push({ owner: f, x: f.x + f.facing * 60, y: f.y - 145, vx: f.facing * 820, vy: 0, r: 42, dmg: 26, custom: "chancla", spin: 0, label: "¡CHANCLA INFERNAL!", life: 1.8 });
     } else if (t === "whatsapp") {
       f.hp = Math.min(100, f.hp + 12);
+      if (SFX.heal) SFX.heal();
       addFloater(f.x, f.y - 210, "+12 HP · 5:00 A.M.", "#4ade80", 28);
       showWaToast();
       for (let i = 0; i < 3; i++) {
@@ -869,6 +895,7 @@
       shockwaves.push({ owner: f, x: f.x, y: f.y - 120, r: 40, maxR: 380, speed: 980, hitDone: false, dmg: 26, color: "#fde047" });
     } else if (t === "hearts") {
       f.hp = Math.min(100, f.hp + 12);
+      if (SFX.heal) SFX.heal();
       addFloater(f.x, f.y - 210, "+12 HP", "#fde047", 30);
       projectiles.push({ owner: f, x: f.x + f.facing * 60, y: f.y - 140, vx: f.facing * 780, vy: 0, r: 38, dmg: 22, custom: "orb", color: "#fbbf24", spin: 0, label: "¡DESTELLO DORADO!", life: 1.8 });
     } else if (t === "uvas") {
@@ -879,6 +906,7 @@
       projectiles.push({ owner: f, x: f.x + f.facing * 60, y: f.y - 140, vx: f.facing * 780, vy: -120, r: 44, dmg: 26, custom: "bunuelo", spin: 0, label: "¡BUÑUELO VOLCÁNICO!", life: 1.8 });
     } else {
       // Eduardo: AI Neural Beam!
+      if (SFX.laserBlast) SFX.laserBlast();
       const bx = f.facing === 1 ? f.x + 50 : 0;
       const bw = f.facing === 1 ? ARENA_W - bx : f.x - 50;
       beams.push({ kind: "laser", x: bx, y: f.y - 180, w: bw, h: 68, color: "#38bdf8", life: 0.48, maxLife: 0.48 });
@@ -916,7 +944,7 @@
       f.atkDamage = 8;
     }
     f.atkHitDone = false;
-    SFX.whoosh();
+    SFX.whoosh(kind !== "punch");
   }
 
   function readP1Input() {
@@ -1149,12 +1177,14 @@
     }
 
     // Physics
+    const wasAirborne = f.y < FLOOR_Y - 12 && f.vy > 180;
     f.vy += 2250 * dt;
     f.x += f.vx * dt;
     f.y += f.vy * dt;
     if (f.y >= FLOOR_Y) {
       f.y = FLOOR_Y;
       f.vy = 0;
+      if (wasAirborne && f.state !== "ko" && SFX.land) SFX.land();
     }
     f.x = Math.max(95, Math.min(ARENA_W - 95, f.x));
   }
@@ -1166,9 +1196,13 @@
     clearAllTimers();
     resetInputs();
     const w = p1Wins >= 2 ? p1Data : p2Data;
+    const wFighter = p1Wins >= 2 ? f1 : f2;
+    const isFlawless = !!(wFighter && wFighter.hp >= 100);
     lastWinner = w;
     applyPortraitStyle(winAvatar, w);
-    winBadge.textContent = wonByFatality ? `🩸 FATALITY · MENDOZA KOMBAT 2027` : `🏆 K.O. OFICIAL · MENDOZA KOMBAT 2027`;
+    winBadge.textContent = wonByFatality
+      ? `${isFlawless ? "⚡ FLAWLESS · " : ""}🩸 FATALITY · MENDOZA KOMBAT 2027`
+      : `${isFlawless ? "⚡ FLAWLESS VICTORY · " : "🏆 K.O. OFICIAL · "}MENDOZA KOMBAT 2027`;
     winTitle.textContent = `${w.name.toUpperCase()} WINS`;
     winSub.textContent = wonByFatality ? w.fatalityName : w.superName;
     winQuote.textContent = w.winQuote;
@@ -1176,6 +1210,7 @@
     winCombo.textContent = `${Math.max(1, matchMaxCombo)} HITS`;
     winSupers.textContent = String(matchSupers);
     showScreen(screenWin);
+    if (SFX.victoryFanfare) SFX.victoryFanfare();
   }
 
   // Zero-black-void camera: fills 100% height on 16:9 desktop AND zoomed 88–100% height on mobile portrait + MK11 Fatality zoom!
@@ -1310,6 +1345,7 @@
           pts.push({ x: h.x + (s === 0 || s === 9 ? 0 : (Math.random() - 0.5) * 62), y: py });
         }
         beams.push({ kind: "lightning", x: h.x, pts, color: "#fde047", life: 0.45, maxLife: 0.45 });
+        if (SFX.thunder) SFX.thunder();
         spawnParticles(h.x, FLOOR_Y - 20, "#fde047", 22, 380, 0);
         const target = h.owner === f1 ? f2 : f1;
         if (Math.abs(target.x - h.x) < h.radius) {
@@ -1380,10 +1416,12 @@
   }
 
   function getPoseFrame(f) {
+    if (f.state === "ko" || f.state === "knockdown") return 6;
+    if (f.state === "win") return 7;
     if (f.state === "punch") return 2;
     if (f.state === "kick" || f.state === "sweep") return 3;
-    if (f.state === "uppercut" || f.state === "super" || f.state === "win") return 4;
-    if (f.state === "block" || f.state === "hurt" || f.state === "knockdown" || f.state === "dizzy" || f.state === "ko") return 5;
+    if (f.state === "uppercut" || f.state === "super") return 4;
+    if (f.state === "block" || f.state === "hurt" || f.state === "dizzy") return 5;
     if (f.state === "walk") return Math.floor(elapsed * 9) % 2 === 0 ? 1 : 0;
     if (f.state === "jump") return 3;
     return 0;
@@ -1393,28 +1431,30 @@
     const sheet = getFighterSprite(f.data);
     const frame = getPoseFrame(f);
     const sz = FIGHTER_DRAW_SIZE;
+    const isDown = f.state === "ko" || f.state === "knockdown";
 
     ctx.save();
     ctx.translate(f.x, f.y);
 
-    // Soft radial contact shadow on wet asphalt
+    // Soft radial contact shadow on wet asphalt (wider when lying flat in real KO pose!)
     const shScale = Math.max(0.35, 1 - (FLOOR_Y - f.y) / 360);
+    const shRad = (isDown ? 108 : 68) * shScale;
     const shY = FLOOR_Y - f.y + 6;
-    const shGrad = ctx.createRadialGradient(0, shY, 6, 0, shY, 68 * shScale);
-    shGrad.addColorStop(0, "rgba(0, 0, 0, 0.62)");
-    shGrad.addColorStop(0.6, "rgba(0, 0, 0, 0.28)");
+    const shGrad = ctx.createRadialGradient(0, shY, 6, 0, shY, shRad);
+    shGrad.addColorStop(0, "rgba(0, 0, 0, 0.65)");
+    shGrad.addColorStop(0.6, "rgba(0, 0, 0, 0.3)");
     shGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.save();
     ctx.translate(0, shY);
     ctx.scale(1, 0.24);
     ctx.fillStyle = shGrad;
     ctx.beginPath();
-    ctx.arc(0, 0, 68 * shScale, 0, Math.PI * 2);
+    ctx.arc(0, 0, shRad, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
     // Wet-asphalt reflection
-    if (sheet && f.state !== "ko" && f.state !== "knockdown") {
+    if (sheet && !isDown) {
       ctx.save();
       ctx.translate(0, (FLOOR_Y - f.y) * 2 + 12);
       ctx.scale(f.facing, -0.3);
@@ -1437,11 +1477,13 @@
       rot = Math.sin(elapsed * 8) * 0.15;
     } else if (f.state === "hurt") {
       rot = -0.18;
-    } else if (f.state === "ko" || f.state === "knockdown") {
-      ctx.translate(0, -26);
-      rot = -Math.PI / 2;
+    } else if (isDown) {
+      // Real lying-flat KO sprite (frame 6) — ZERO 90-degree standing cutout rotation!
+      offY = 6;
     } else if (f.state === "win") {
-      offY = -Math.abs(Math.sin(elapsed * 8)) * 22;
+      // Grounded heroic Victory pose (frame 7) with subtle triumphant breath
+      offY = Math.sin(elapsed * 5) * 3;
+      scaleY = 1.02 + Math.sin(elapsed * 5) * 0.012;
     }
 
     ctx.translate(0, offY);
@@ -1449,7 +1491,7 @@
     ctx.scale(scaleX, scaleY);
 
     // Super aura ONLY when Super >= 100 or firing during normal combat (never during cinematic Fatality!)
-    if ((f.superMeter >= 100 || f.state === "super") && f.state !== "ko" && phase !== "fatality") {
+    if ((f.superMeter >= 100 || f.state === "super") && !isDown && phase !== "fatality") {
       const isCast = f.state === "super";
       ctx.save();
       ctx.shadowColor = isCast ? "#fde047" : f.data.color;
@@ -1468,7 +1510,7 @@
       ctx.save();
       if (f.state === "hurt") {
         ctx.filter = "brightness(1.45) sepia(0.4) saturate(1.8) hue-rotate(-25deg)";
-      } else if (f.superMeter >= 100 || f.state === "super") {
+      } else if ((f.superMeter >= 100 || f.state === "super") && !isDown && phase !== "fatality") {
         ctx.shadowColor = f.data.color;
         ctx.shadowBlur = 14;
       }
@@ -1490,40 +1532,45 @@
 
     ctx.restore();
 
-    // Orbiting dizzy stars for KO or FINISH HIM!
-    if (f.state === "ko" || f.state === "dizzy") {
+    // Orbiting dizzy stars for KO or FINISH HIM! (Hidden during cinematic Fatality for pure MK11 tone)
+    if ((f.state === "ko" || f.state === "dizzy") && phase !== "fatality") {
       ctx.save();
-      ctx.font = "24px serif";
+      ctx.font = "22px serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      const cx = f.state === "ko" ? f.x - f.facing * 145 : f.x;
-      const cy = f.state === "ko" ? f.y - 54 : f.y - 255;
+      const cx = f.state === "ko" ? f.x - f.facing * 72 : f.x;
+      const cy = f.state === "ko" ? f.y - 68 : f.y - 255;
       for (let i = 0; i < 3; i++) {
         const a = elapsed * 6 + (i * Math.PI * 2) / 3;
-        ctx.fillText("💫", cx + Math.cos(a) * 38, cy + Math.sin(a) * 13);
+        ctx.fillText("💫", cx + Math.cos(a) * 34, cy + Math.sin(a) * 11);
       }
       ctx.restore();
     }
   }
 
   function drawStage(leftWorldX, topWorldY, worldW) {
-    // If slightly zoomed out on ultra-tall screens, mirror the stormy top sky strip seamlessly (ZERO seam / ZERO black void!)
-    if (topWorldY < 0 && stageImg.complete && stageImg.naturalWidth > 0) {
-      ctx.save();
-      ctx.scale(1, -1);
-      ctx.drawImage(stageImg, 0, 0, ARENA_W, 240, 0, 0, ARENA_W, 240);
-      ctx.restore();
-      const fog = ctx.createLinearGradient(0, topWorldY - 20, 0, 90);
-      fog.addColorStop(0, "rgba(7, 4, 12, 0.92)");
-      fog.addColorStop(0.55, "rgba(18, 9, 24, 0.45)");
-      fog.addColorStop(1, "rgba(18, 9, 24, 0)");
-      ctx.fillStyle = fog;
-      ctx.fillRect(leftWorldX - 20, topWorldY - 20, worldW + 40, -topWorldY + 115);
+    // Seamless dark stormy night sky extension on tall mobile screens (ZERO mirrored double moon & ZERO seam!)
+    if (topWorldY < 0) {
+      const skyGrad = ctx.createLinearGradient(0, topWorldY - 10, 0, 48);
+      skyGrad.addColorStop(0, "#05020a");
+      skyGrad.addColorStop(0.55, "#12091d");
+      skyGrad.addColorStop(1, "#1e1129");
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(leftWorldX - 20, topWorldY - 20, worldW + 40, -topWorldY + 75);
     }
 
     // Main AAA Mortal Kombat La Sultana Melgar Arena Backdrop!
     if (stageImg.complete && stageImg.naturalWidth > 0) {
       ctx.drawImage(stageImg, 0, 0, ARENA_W, ARENA_H);
+      // Feather the very top edge smoothly into the extended stormy sky on tall mobile screens
+      if (topWorldY < 0) {
+        const seamFade = ctx.createLinearGradient(0, -18, 0, 72);
+        seamFade.addColorStop(0, "rgba(18, 9, 29, 0.96)");
+        seamFade.addColorStop(0.45, "rgba(18, 9, 29, 0.5)");
+        seamFade.addColorStop(1, "rgba(18, 9, 29, 0)");
+        ctx.fillStyle = seamFade;
+        ctx.fillRect(leftWorldX - 20, -18, worldW + 40, 90);
+      }
     } else {
       ctx.fillStyle = "#0e0a16";
       ctx.fillRect(0, 0, ARENA_W, ARENA_H);
@@ -1767,6 +1814,7 @@
   // Keyboard bindings (ignore OS e.repeat on single-press actions!)
   const SINGLE_PRESS_KEYS = new Set(["KeyW", "KeyF", "KeyG", "KeyH", "ArrowUp", "KeyK", "KeyL", "Enter", "Semicolon"]);
   window.addEventListener("keydown", (e) => {
+    SFX.unlock();
     if (running && ["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
       e.preventDefault();
     }
@@ -1835,11 +1883,11 @@
   }
 
   // Buttons
-  btnFight.addEventListener("click", startMatch);
+  btnFight.addEventListener("click", () => { SFX.unlock(); if (SFX.confirm) SFX.confirm(); startMatch(); });
   if (btnDemoFatality) btnDemoFatality.addEventListener("click", startDemoFatality);
-  btnRematch.addEventListener("click", startMatch);
-  btnRandomNext.addEventListener("click", () => { pickRandomMatch(); startMatch(); });
-  btnBackSelect.addEventListener("click", () => showScreen(screenMenu));
+  btnRematch.addEventListener("click", () => { SFX.unlock(); if (SFX.confirm) SFX.confirm(); startMatch(); });
+  btnRandomNext.addEventListener("click", () => { SFX.unlock(); SFX.select(); pickRandomMatch(); startMatch(); });
+  btnBackSelect.addEventListener("click", () => { SFX.unlock(); SFX.select(); showScreen(screenMenu); });
   btnExitFight.addEventListener("click", () => {
     running = false;
     if (rafId) cancelAnimationFrame(rafId);
