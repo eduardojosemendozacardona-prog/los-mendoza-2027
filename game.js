@@ -136,7 +136,7 @@
 
   ["spark", "fire", "lightning", "slash", "block", "dust"].forEach((k) => {
     const im = new Image();
-    im.src = `assets/fx/vfx_${k}.jpg`;
+    im.src = `assets/fx/vfx_${k}.png`;
     vfxImgs[k] = im;
   });
 
@@ -534,6 +534,7 @@
   function startRound() {
     clearAllTimers();
     resetInputs();
+    window._roundFirstHitDone = false;
     f1 = makeFighter(p1Data, 1);
     f2 = makeFighter(p2Data, 2);
     setupSpectators();
@@ -743,6 +744,12 @@
       attacker.comboDmg += dmg;
       attacker.comboTimer = 1.65;
       if (attacker.combo > matchMaxCombo) matchMaxCombo = attacker.combo;
+      if (!window._roundFirstHitDone && phase === "fight") {
+        window._roundFirstHitDone = true;
+        if (SFX.firstHit) SFX.firstHit();
+        addFloater(defender.x, defender.y - 285, "¡PRIMER GOLPE!", "#38bdf8", 30);
+      } else if (attacker.combo === 3 && SFX.brutalCombo) SFX.brutalCombo();
+      else if (attacker.combo === 5 && SFX.excellent) SFX.excellent();
 
       hitStop = isUppercut ? 0.1 : (isHeavy ? 0.065 : 0.036);
       shakeTimer = isUppercut ? 0.32 : (isHeavy ? 0.22 : 0.11);
@@ -751,7 +758,7 @@
       // Directional MK crimson & gold impact streaks!
       spawnParticles(defender.x, hitY, "#dc2626", isUppercut ? 24 : (isHeavy ? 15 : 9), 420, attacker.facing);
       spawnParticles(defender.x, hitY, "#fde047", isUppercut ? 14 : 7, 320, attacker.facing);
-      spawnBurst(hitX, hitY, isUppercut ? "#ef4444" : (isHeavy ? "#fde047" : "#fb7185"), isUppercut ? 74 : (isHeavy ? 52 : 36));
+      spawnBurst(hitX, hitY, isUppercut ? "#ef4444" : (isHeavy ? "#fde047" : "#fb7185"), isUppercut ? 86 : (isHeavy ? 62 : 42));
 
       if (isUppercut) showToasty();
 
@@ -1809,29 +1816,27 @@
       ctx.restore();
     });
 
-    // AAA Additive Screen-Blended VFX Impact Bursts (photoreal sparks, fire & crimson slash!)
+    // AAA Real-Time Procedural Hit-Sparks & Shockwave Bursts (ZERO blurry square stickers!)
+    const V = window.MendozaVFX;
     bursts.forEach((b) => {
-      ctx.save();
       const pct = 1 - b.life / b.maxLife;
-      const sz = b.maxR * (1.8 + 1.6 * pct);
-      ctx.translate(b.x, b.y);
-      ctx.rotate(b.rot);
-      ctx.globalCompositeOperation = "screen";
-      ctx.globalAlpha = Math.max(0, Math.min(1, (b.life / b.maxLife) * 1.4));
-      const tex = b.color === "#38bdf8" ? vfxImgs.block
-        : (b.color === "#ef4444" ? vfxImgs.fire : vfxImgs.spark);
-      if (tex && tex.complete && tex.naturalWidth) {
-        ctx.drawImage(tex, -sz * 0.5, -sz * 0.5, sz, sz);
+      if (V) {
+        const sc = Math.max(0.65, (b.maxR || 75) / 82);
+        V.drawImpactBurst(ctx, b.x, b.y, pct, b.color || "#fde047", sc, Math.cos(b.rot || 0) >= 0 ? 1 : -1);
       } else {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, b.life / b.maxLife);
         ctx.fillStyle = b.color;
         ctx.beginPath();
-        ctx.arc(0, 0, sz * 0.3, 0, Math.PI * 2);
+        ctx.arc(b.x, b.y, (b.maxR || 60) * (0.4 + 0.6 * pct), 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
       }
-      ctx.restore();
     });
 
-    // Directional MK impact sparks & crimson droplets
+    // Directional MK impact sparks & crimson droplets with motion glow
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
     particles.forEach((p) => {
       const spd = Math.hypot(p.vx, p.vy) || 1;
       const nx = p.vx / spd;
@@ -1842,22 +1847,45 @@
       ctx.lineCap = "round";
       ctx.beginPath();
       ctx.moveTo(p.x, p.y);
-      ctx.lineTo(p.x - nx * p.len, p.y - ny * p.len);
+      ctx.lineTo(p.x - nx * p.len * 1.25, p.y - ny * p.len * 1.25);
       ctx.stroke();
     });
+    ctx.restore();
     ctx.globalAlpha = 1;
 
-    // Impact callouts
+    // Real-time Video Post-FX: Super Speed-Lines, Danger Embers & Chromatic Impact Fringe!
+    if (V && phase !== "fatality") {
+      const viewH = ARENA_H - topWorldY;
+      if (superFlashTimer > 0) {
+        const sf = Math.min(1, superFlashTimer * 2.4);
+        V.drawSpeedLines(ctx, worldW, viewH, (f1.x + f2.x) * 0.5, FLOOR_Y - 160, "#fde047", 0.55 * sf, elapsed);
+        V.drawChromaticOverlay(ctx, worldW, viewH, 0.55 * sf, "rgba(220, 38, 38, 0.36)", leftWorldX, topWorldY);
+      } else if (shakeTimer > 0.14) {
+        V.drawChromaticOverlay(ctx, worldW, viewH, Math.min(0.6, (shakeTimer - 0.1) * 1.8), "rgba(220, 38, 38, 0.28)", leftWorldX, topWorldY);
+      }
+      const inDanger = (f1 && f1.hp > 0 && f1.hp < 26) || (f2 && f2.hp > 0 && f2.hp < 26) || phase === "finish_him";
+      if (inDanger) {
+        V.drawEmbers(ctx, worldW, viewH, elapsed, phase === "finish_him" ? "#ef4444" : "#fb923c", 24, phase === "finish_him" ? 0.82 : 0.48, leftWorldX, topWorldY);
+      }
+    }
+
+    // Impact callouts (Forged gold/crimson stroke + glowing drop shadow)
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     floaters.forEach((fl) => {
-      ctx.globalAlpha = Math.max(0, fl.life / fl.maxLife);
+      const a = Math.max(0, Math.min(1, (fl.life / fl.maxLife) * 1.35));
+      ctx.save();
+      ctx.globalAlpha = a;
       ctx.font = `900 ${fl.size}px 'Cinzel', 'Teko', sans-serif`;
-      ctx.lineWidth = 6;
-      ctx.strokeStyle = "#090408";
+      ctx.shadowColor = "rgba(0, 0, 0, 0.95)";
+      ctx.shadowBlur = 12;
+      ctx.lineWidth = 7;
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "#180408";
       ctx.strokeText(fl.text, fl.x, fl.y);
       ctx.fillStyle = fl.color;
       ctx.fillText(fl.text, fl.x, fl.y);
+      ctx.restore();
     });
     ctx.globalAlpha = 1;
 

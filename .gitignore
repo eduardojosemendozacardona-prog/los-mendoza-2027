@@ -1,0 +1,6 @@
+# Archivos locales privados (NO subir al repositorio público de GitHub Pages)
+AGENTS.md
+fotos-referencia/
+scripts/
+*.zip
+.DS_Store

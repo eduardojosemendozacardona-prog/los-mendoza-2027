@@ -517,11 +517,17 @@
         if (t >= 4.25) {
           const bp = Math.min(1, (t - 4.25) / 0.25);
           drawVfx(ctx, "lightning", loser.x, floorY - 260, 440, 0, 0.9 * bp, 0.85, 1.8);
-          drawVfx(ctx, "spark", loser.x, floorY - 120, 380, t * 5, 0.95 * bp);
-          drawVfx(ctx, "dust", loser.x, floorY - 20, 340, 0, 0.7 * bp);
+          const V = window.MendozaVFX;
+          if (V) {
+            V.drawLightningBolt(ctx, loser.x, topWorldY, loser.x, floorY - 120, { color: "#4ade80", width: 6.5, displace: 46, seed: Math.floor(t * 28), branches: 4, alpha: bp });
+            V.drawImpactBurst(ctx, loser.x, floorY - 120, ((t - 4.25) * 1.5) % 1, "#4ade80", 1.7, winner.facing);
+            V.drawGroundDust(ctx, loser.x, floorY - 6, Math.min(1, (t - 4.25) / 0.8), 1.45);
+          }
+          drawVfx(ctx, "spark", loser.x, floorY - 120, 320, t * 5, 0.72 * bp);
         }
       } else if (type === "chancla") {
-        // JULIETA — LA SENTENCIA DE LA CHANCLA (Fiery Boomerang + Additive Fire/Spark Trail!)
+        // JULIETA — LA SENTENCIA DE LA CHANCLA (Fiery Boomerang + Procedural Impact Burst & Fire!)
+        const V = window.MendozaVFX;
         let cx, cy;
         if (p < 0.55) {
           const sp = p / 0.55;
@@ -532,110 +538,138 @@
           cx = (loser.x + winner.facing * 260) + (loser.x - (loser.x + winner.facing * 260)) * sp;
           cy = floorY - 175;
         }
-        // Real additive fire explosions trailing behind the chancla!
-        drawVfx(ctx, "fire", cx - winner.facing * 45, cy + 12, 230, t * 4, 0.82);
-        drawVfx(ctx, "spark", cx, cy, 280, -t * 6, 0.9);
+        drawVfx(ctx, "fire", cx - winner.facing * 45, cy + 12, 210, t * 4, 0.78);
         if (FX.chancla.complete && FX.chancla.naturalWidth) {
           ctx.save();
           ctx.translate(cx, cy);
           ctx.rotate(t * 15);
-          ctx.shadowColor = "#f97316";
-          ctx.shadowBlur = 24;
           ctx.drawImage(FX.chancla, -108, -108, 216, 216);
           ctx.restore();
         }
         if (p > 0.85) {
-          drawVfx(ctx, "fire", loser.x, floorY - 140, 380, t * 3, 0.95);
-          drawVfx(ctx, "dust", loser.x, floorY - 25, 320, 0, 0.75);
+          if (V) {
+            V.drawImpactBurst(ctx, loser.x, floorY - 140, (p - 0.85) / 0.15, "#f97316", 1.9, winner.facing);
+            V.drawGroundDust(ctx, loser.x, floorY - 6, (p - 0.85) / 0.15, 1.5);
+          }
+          drawVfx(ctx, "fire", loser.x, floorY - 140, 340, t * 3, 0.82);
         }
       } else if (type === "ai") {
-        // EDUARDO — PROMPT FATAL · IA SUPREMA (Glowing Neural Core + Live Plasma Arcs + 3D Glass Cyber Terminal!)
-        const coreY = 148 + Math.sin(t * 5) * 8;
-        drawVfx(ctx, "lightning", midX, coreY, 340, t * 1.4, 0.65);
+        // EDUARDO — PROMPT FATAL · IA SUPREMA (Orbital AI Core + Sleek Holo HUD + Live Fractal Plasma Beams!)
+        const V = window.MendozaVFX;
+        const viewH = arenaH - topWorldY;
+        if (V) V.drawSpeedLines(ctx, worldW, viewH, loser.x, floorY - 150, "#38bdf8", 0.32, t);
+        const coreX = winner.x + winner.facing * 68;
+        const coreY = winner.y - 275 + Math.sin(t * 5) * 6;
         if (FX.aiCore.complete && FX.aiCore.naturalWidth) {
           ctx.save();
-          ctx.globalCompositeOperation = "screen";
-          ctx.translate(midX, coreY);
+          ctx.globalCompositeOperation = "lighter";
+          ctx.translate(coreX, coreY);
           ctx.rotate(t * 1.8);
-          const cs = 228 + Math.sin(t * 10) * 14;
+          const cs = 155 + Math.sin(t * 10) * 10;
           ctx.drawImage(FX.aiCore, -cs / 2, -cs / 2, cs, cs);
           ctx.restore();
         }
-        // Rotating holographic energy ring around rival (replaces flat strokeRect!)
-        drawVfx(ctx, "block", loser.x, loser.y - 145, 290 + Math.sin(t * 12) * 14, t * 1.2, 0.82);
-
-        // 3D Glass Cyber Terminal HUD in upper sky
-        drawGlassPanel(ctx, midX - 220, 230, 440, 92, 12, "rgba(8, 30, 62, 0.95)", "rgba(3, 12, 26, 0.98)", "#38bdf8", 24);
-        ctx.textAlign = "center";
-        ctx.fillStyle = "#38bdf8";
-        ctx.font = "800 17px monospace";
-        ctx.fillText("> IA SUPREMA: ANALIZANDO RIVAL...", midX, 258);
-        ctx.fillStyle = "#fde047";
-        ctx.font = "900 19px monospace";
-        ctx.fillText("PROBABILIDAD DE GANAR: 0.00%", midX, 284);
-        if (t >= 3.2) {
-          ctx.fillStyle = "#f87171";
-          ctx.font = "900 18px monospace";
-          ctx.fillText("> EJECUTANDO: DELETE RIVAL.EXE", midX, 309);
+        // Sleek holographic tactical HUD cleanly below top cinema letterbox bar (ZERO clipping or overlap!)
+        if (V) {
+          const holoLines = [
+            { text: "PROBABILIDAD DE GANAR: 0.00%", color: "#fde047", font: "700 22px 'Teko', sans-serif" },
+            t >= 3.2
+              ? { text: "> EJECUTANDO: DELETE RIVAL.EXE", color: "#f87171", font: "700 22px 'Teko', sans-serif" }
+              : { text: "ANALIZANDO PUNTOS DÉBILES DEL RIVAL...", color: "#bae6fd", font: "700 20px 'Teko', sans-serif" }
+          ];
+          V.drawHoloPanel(ctx, midX - 235, 148, 470, 98, "#38bdf8", "IA SUPREMA · PROMPT FATAL", holoLines, t);
+        }
+        // Live fractal plasma arcs charging from AI Core to rival
+        if (V && t >= 2.2) {
+          const s = Math.floor(t * 24);
+          V.drawLightningBolt(ctx, coreX, coreY, loser.x, floorY - 155, { color: "#38bdf8", width: 3.4, displace: 38, seed: s, branches: 2, alpha: 0.85 });
         }
         if (t >= 4.0) {
           const bp = Math.min(1, (t - 4.0) / 0.2);
-          drawVfx(ctx, "lightning", loser.x, floorY - 250, 420, 0, 0.95 * bp, 0.75, 1.9);
-          drawVfx(ctx, "spark", loser.x, floorY - 120, 380, t * 7, 0.95 * bp);
-          drawVfx(ctx, "fire", loser.x, floorY - 60, 320, 0, 0.7 * bp);
+          if (V) {
+            const s = Math.floor(t * 30);
+            V.drawLightningBolt(ctx, loser.x - 18, topWorldY, loser.x, floorY - 120, { color: "#38bdf8", width: 7.5, displace: 55, seed: s, branches: 4, alpha: bp });
+            V.drawLightningBolt(ctx, loser.x + 22, topWorldY, loser.x, floorY - 110, { color: "#facc15", width: 4.5, displace: 42, seed: s + 19, branches: 3, alpha: bp * 0.9 });
+            V.drawImpactBurst(ctx, loser.x, floorY - 120, ((t - 4.0) * 1.4) % 1, "#38bdf8", 1.75, winner.facing);
+            V.drawGroundDust(ctx, loser.x, floorY - 6, Math.min(1, (t - 4.0) / 0.9), 1.5);
+            V.drawChromaticOverlay(ctx, worldW, viewH, 0.55 * bp, "rgba(14, 165, 233, 0.35)", leftWorldX, topWorldY);
+          }
+          drawVfx(ctx, "spark", loser.x, floorY - 120, 320, t * 7, 0.78 * bp);
         }
       } else if (type === "lightning") {
-        // SANDRA — JUICIO FINAL EN LA SULTANA (3 Real Additive Plasma Lightning Columns + Explosions!)
+        // SANDRA — JUICIO FINAL EN LA SULTANA (3 Live Fractal Heavenly Thunderbolts!)
+        const V = window.MendozaVFX;
+        if (V) V.drawSpeedLines(ctx, worldW, arenaH - topWorldY, loser.x, floorY - 150, "#c084fc", 0.3, t);
+        ctx.fillStyle = "#fde047";
+        ctx.font = "900 36px 'Cinzel', serif";
+        ctx.textAlign = "center";
+        ctx.shadowColor = "rgba(0,0,0,0.95)";
+        ctx.shadowBlur = 14;
+        ctx.fillText("¡JUICIO FINAL EN LA SULTANA!", midX, 174);
+        ctx.shadowBlur = 0;
+        drawVfx(ctx, "block", winner.x, winner.y - 255, 145, t * 3, 0.8);
+        for (let b = -1; b <= 1; b++) {
+          const startT = 2.0 + (b + 1) * 0.8;
+          if (t < startT) continue;
+          const bx = loser.x + b * 68;
+          const age = t - startT;
+          if (V) {
+            V.drawLightningBolt(ctx, bx + b * 24, topWorldY, bx, floorY - 25, {
+              color: b === 0 ? "#fde047" : "#c084fc",
+              width: b === 0 ? 7.0 : 5.2,
+              displace: 52,
+              seed: Math.floor(t * 28) + b * 17,
+              branches: 4,
+              alpha: Math.max(0.25, 1 - age * 0.35)
+            });
+            V.drawImpactBurst(ctx, bx, floorY - 30, Math.min(0.98, age * 1.4), "#fde047", 1.35, b);
+            V.drawGroundDust(ctx, bx, floorY - 4, Math.min(1, age * 1.1), 1.2);
+          }
+        }
+      } else if (type === "knee") {
+        // CARLOS — CRUJIDO DE MENISCO (Blazing Knee Rush + Fire Shockwave!)
+        const V = window.MendozaVFX;
+        const rx = winner.x + (loser.x - winner.facing * 75 - winner.x) * Math.min(1, p * 1.45);
+        if (V) {
+          V.drawSpeedLines(ctx, worldW, arenaH - topWorldY, rx, floorY - 125, "#f97316", 0.35, t);
+          V.drawImpactBurst(ctx, rx, floorY - 125, (t * 2.1) % 1, "#f97316", 1.45, winner.facing);
+          V.drawGroundDust(ctx, rx - winner.facing * 45, floorY - 6, (t * 1.6) % 1, 1.3);
+        }
+        drawVfx(ctx, "fire", rx, floorY - 125, 240 + Math.sin(t * 20) * 24, t * 5, 0.82);
         ctx.fillStyle = "#fde047";
         ctx.font = "900 38px 'Cinzel', serif";
         ctx.textAlign = "center";
         ctx.shadowColor = "rgba(0,0,0,0.95)";
-        ctx.shadowBlur = 14;
-        ctx.fillText("¡JUICIO FINAL EN LA SULTANA!", midX, 162);
+        ctx.shadowBlur = 12;
+        ctx.fillText("¡RODILLAZO NUCLEAR!", midX, 174);
         ctx.shadowBlur = 0;
-        drawVfx(ctx, "block", winner.x, winner.y - 265, 160, t * 3, 0.85);
-        for (let b = -1; b <= 1; b++) {
-          const startT = 2.0 + (b + 1) * 0.8;
-          if (t < startT) continue;
-          const bx = loser.x + b * 70;
-          drawVfx(ctx, "lightning", bx, floorY - 260, 420, b * 0.08, 0.96, 0.72, 1.85);
-          drawVfx(ctx, "spark", bx, floorY - 40, 280, t * 6 + b, 0.92);
-          drawVfx(ctx, "dust", bx, floorY - 15, 240, 0, 0.6);
-        }
-      } else if (type === "knee") {
-        // CARLOS — CRUJIDO DE MENISCO (Blazing Knee Rush + Fire Shockwave!)
-        const rx = winner.x + (loser.x - winner.facing * 75 - winner.x) * Math.min(1, p * 1.45);
-        drawVfx(ctx, "fire", rx, floorY - 125, 260 + Math.sin(t * 20) * 28, t * 5, 0.92);
-        drawVfx(ctx, "spark", rx, floorY - 125, 310, -t * 4, 0.88);
-        drawVfx(ctx, "dust", rx - winner.facing * 50, floorY - 25, 260, 0, 0.65);
-        ctx.fillStyle = "#fde047";
-        ctx.font = "900 38px 'Cinzel', serif";
-        ctx.textAlign = "center";
-        ctx.fillText("¡RODILLAZO NUCLEAR!", midX, 185);
       } else if (type === "teleport") {
-        // NATALY — YA VOY SALIENDO (3D Golden Midnight Clock + Real Crimson Slash Waves!)
+        // NATALY — YA VOY SALIENDO (3D Golden Midnight Clock + Dynamic Sweeping Crimson Blade Arcs!)
+        const V = window.MendozaVFX;
         const clockX = midX, clockY = 235;
-        drawVfx(ctx, "block", clockX, clockY, 270, t * 1.2, 0.55);
-        drawGlassPanel(ctx, clockX - 108, clockY - 108, 216, 216, 108, "rgba(38,14,32,0.96)", "rgba(12,4,14,0.98)", "#fbbf24", 24);
+        drawVfx(ctx, "block", clockX, clockY, 240, t * 1.2, 0.5);
+        drawGlassPanel(ctx, clockX - 92, clockY - 92, 184, 184, 92, "rgba(38,14,32,0.96)", "rgba(12,4,14,0.98)", "#fbbf24", 24);
         ctx.save();
         ctx.translate(clockX, clockY);
         ctx.strokeStyle = "#fde047";
         ctx.lineWidth = 6;
         ctx.lineCap = "round";
-        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(t * 6.5 - Math.PI / 2) * 74, Math.sin(t * 6.5 - Math.PI / 2) * 74); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(t * 6.5 - Math.PI / 2) * 62, Math.sin(t * 6.5 - Math.PI / 2) * 62); ctx.stroke();
         ctx.strokeStyle = "#f43f5e";
         ctx.lineWidth = 8;
-        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(t * 1.2 - Math.PI / 2) * 48, Math.sin(t * 1.2 - Math.PI / 2) * 48); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(t * 1.2 - Math.PI / 2) * 42, Math.sin(t * 1.2 - Math.PI / 2) * 42); ctx.stroke();
         ctx.restore();
-        if (t >= 3.75) {
-          drawVfx(ctx, "slash", loser.x, loser.y - 165, 360, -0.5, 0.96);
-          drawVfx(ctx, "slash", loser.x, loser.y - 135, 360, 0.65, 0.94);
-          drawVfx(ctx, "spark", loser.x, loser.y - 150, 320, t * 6, 0.92);
+        if (V && t >= 3.75) {
+          const sp = Math.min(0.99, (t - 3.75) / 0.65);
+          V.drawSweepingSlash(ctx, loser.x, loser.y - 160, 175, -2.5, 0.9, sp, "#f43f5e", "#fef08a", 34);
+          V.drawSweepingSlash(ctx, loser.x, loser.y - 135, 165, 2.5, -0.7, Math.max(0, sp - 0.15), "#ef4444", "#ffffff", 28);
+          V.drawImpactBurst(ctx, loser.x, loser.y - 150, sp, "#f43f5e", 1.5, winner.facing);
         }
       } else if (type === "books" || type === "calc") {
         // CAMILA (PROFE) 0.0 / DANIA DIAN EMBARGO (3D Glass Board + Explosive Impact Stamp!)
+        const V = window.MendozaVFX;
         const isBooks = type === "books";
-        const bx = midX - 230, by = 160, bw = 460, bh = 220;
+        const bx = midX - 230, by = 148, bw = 460, bh = 205;
         drawGlassPanel(
           ctx, bx, by, bw, bh, 14,
           isBooks ? "rgba(14, 62, 46, 0.96)" : "rgba(241, 245, 249, 0.97)",
@@ -646,57 +680,55 @@
         if (isBooks) {
           ctx.fillStyle = "#e2e8f0";
           ctx.font = "800 22px 'Plus Jakarta Sans', sans-serif";
-          ctx.fillText("EXAMEN FINAL · MENDOZA KOMBAT", midX, by + 48);
+          ctx.fillText("EXAMEN FINAL · MENDOZA KOMBAT", midX, by + 44);
           ctx.fillStyle = "#fde047";
           ctx.font = "700 18px 'Plus Jakarta Sans', sans-serif";
-          ctx.fillText("Alumno: " + loser.data.name + "  ·  Estado: PERDIDO", midX, by + 84);
+          ctx.fillText("Alumno: " + loser.data.name + "  ·  Estado: PERDIDO", midX, by + 78);
           if (t >= 3.1) {
             ctx.fillStyle = "#ef4444";
             ctx.font = "900 44px 'Cinzel', serif";
-            ctx.fillText("REPROBADO · 0.0", midX, by + 162);
-            if (t < 3.85) {
-              drawVfx(ctx, "fire", midX, by + 150, 340, t * 3, 0.85);
-              drawVfx(ctx, "spark", midX, by + 150, 380, -t * 5, 0.95);
-            }
+            ctx.fillText("REPROBADO · 0.0", midX, by + 154);
+            if (V && t < 3.95) V.drawImpactBurst(ctx, midX, by + 144, (t - 3.1) / 0.85, "#ef4444", 1.7, 1);
           }
         } else {
           ctx.fillStyle = "#0f172a";
           ctx.font = "900 22px monospace";
-          ctx.fillText("DIAN · AUDITORÍA EXPRÉS 2027", midX, by + 46);
+          ctx.fillText("DIAN · AUDITORÍA EXPRÉS 2027", midX, by + 42);
           ctx.fillStyle = "#334155";
           ctx.font = "700 17px monospace";
-          ctx.fillText("DEUDA: $999,999,999 COP", midX, by + 86);
-          ctx.fillText("INTERESES: CHORROCIENTOS MIL%", midX, by + 116);
+          ctx.fillText("DEUDA: $999,999,999 COP", midX, by + 78);
+          ctx.fillText("INTERESES: CHORROCIENTOS MIL%", midX, by + 108);
           if (t >= 3.3) {
             ctx.fillStyle = "#dc2626";
             ctx.font = "900 46px 'Cinzel', serif";
-            ctx.fillText("EMBARGADO", midX, by + 178);
-            if (t < 4.05) {
-              drawVfx(ctx, "fire", midX, by + 165, 340, t * 3, 0.82);
-              drawVfx(ctx, "spark", midX, by + 165, 380, -t * 5, 0.95);
-            }
+            ctx.fillText("EMBARGADO", midX, by + 168);
+            if (V && t < 4.15) V.drawImpactBurst(ctx, midX, by + 158, (t - 3.3) / 0.85, "#dc2626", 1.7, 1);
           }
         }
       } else if (type === "chorro") {
-        // CHORROCIENTOSMIL — SÍ ES UN NÚMERO REAL (Volumetric Energy Rings + Lightning ∞!)
-        drawVfx(ctx, "block", midX, 265, 340 + Math.sin(t * 10) * 30, t * 2, 0.85);
-        drawVfx(ctx, "lightning", midX, 265, 360, -t * 1.5, 0.75);
-        drawVfx(ctx, "spark", midX, 265, 320, t * 3, 0.8);
+        // CHORROCIENTOSMIL — SÍ ES UN NÚMERO REAL (Live Fractal Plasma ∞ + Speed Lines!)
+        const V = window.MendozaVFX;
+        if (V) {
+          V.drawSpeedLines(ctx, worldW, arenaH - topWorldY, midX, 260, "#facc15", 0.35, t);
+          V.drawLightningBolt(ctx, midX - 180, 265, midX + 180, 265, { color: "#facc15", width: 4.5, displace: 36, seed: Math.floor(t * 24), branches: 3, alpha: 0.9 });
+        }
+        drawVfx(ctx, "block", midX, 265, 300 + Math.sin(t * 10) * 24, t * 2, 0.78);
         ctx.textAlign = "center";
         ctx.fillStyle = "#fde047";
-        ctx.font = "900 46px 'Cinzel', serif";
+        ctx.font = "900 40px 'Cinzel', serif";
         ctx.shadowColor = "#ea580c";
         ctx.shadowBlur = 18;
-        ctx.fillText("2 + 2 = CHORROCIENTOS MIL", midX, 170);
-        ctx.font = "900 120px 'Cinzel', serif";
-        ctx.fillText("∞", midX, 305);
+        ctx.fillText("2 + 2 = CHORROCIENTOS MIL", midX, 174);
+        ctx.font = "900 112px 'Cinzel', serif";
+        ctx.fillText("∞", midX, 300);
         ctx.shadowBlur = 0;
       } else if (type === "bunuelo") {
         // MARTÍN — VOLCÁN DE BUÑUELO (Blazing Magma Meteor + Massive Volcanic Explosion!)
+        const V = window.MendozaVFX;
         const mp = Math.min(1, p * 1.15);
         const bx = midX - 240 + (loser.x - (midX - 240)) * mp;
         const by = 40 + (floorY - 140 - 40) * mp;
-        drawVfx(ctx, "fire", bx - 25, by - 25, 360, t * 4, 0.92);
+        drawVfx(ctx, "fire", bx - 25, by - 25, 320, t * 4, 0.85);
         if (FX.bunuelo.complete && FX.bunuelo.naturalWidth) {
           ctx.save();
           ctx.translate(bx, by);
@@ -705,45 +737,66 @@
           ctx.restore();
         }
         if (mp > 0.82) {
-          drawVfx(ctx, "fire", loser.x, floorY - 120, 480, t * 3, 0.98);
-          drawVfx(ctx, "dust", loser.x, floorY - 25, 380, 0, 0.85);
+          drawVfx(ctx, "fire", loser.x, floorY - 120, 420, t * 3, 0.92);
+          if (V) {
+            V.drawImpactBurst(ctx, loser.x, floorY - 110, (mp - 0.82) / 0.18, "#f97316", 2.0, 1);
+            V.drawGroundDust(ctx, loser.x, floorY - 6, (mp - 0.82) / 0.18, 1.6);
+          }
         }
       } else if (type === "volt") {
-        // EMMANUEL — SOBRECARGA DE PILA (Twin Plasma Arcs + Shock Ring!)
-        drawVfx(ctx, "lightning", loser.x, floorY - 165, 420, t * 2, 0.96);
-        drawVfx(ctx, "block", loser.x, floorY - 155, 310 + Math.sin(t * 18) * 20, -t * 3, 0.88);
-        drawVfx(ctx, "spark", loser.x, floorY - 155, 340, t * 5, 0.9);
-      } else if (type === "santiago") {
-        // SAMUEL — ASALTO FANTASMA (Rapid Multi-Angle Crimson Slash Storm!)
-        for (let i = 0; i < 4; i++) {
-          if (t < 2.2 + i * 0.55) continue;
-          drawVfx(ctx, "slash", loser.x + (i % 2 ? 24 : -24), floorY - 150 + (i - 1.5) * 32, 370, (i - 1.5) * 0.7, 0.95);
+        // EMMANUEL — SOBRECARGA DE PILA (Twin Fractal Plasma Arcs + Shock Ring!)
+        const V = window.MendozaVFX;
+        if (V) {
+          const s = Math.floor(t * 26);
+          V.drawLightningBolt(ctx, winner.x + winner.facing * 50, winner.y - 140, loser.x, floorY - 155, { color: "#38bdf8", width: 5.5, displace: 48, seed: s, branches: 4, alpha: 0.95 });
+          V.drawLightningBolt(ctx, loser.x, topWorldY, loser.x, floorY - 155, { color: "#fde047", width: 4.5, displace: 44, seed: s + 11, branches: 3, alpha: 0.88 });
+          V.drawImpactBurst(ctx, loser.x, floorY - 155, (t * 2.2) % 1, "#38bdf8", 1.5, winner.facing);
         }
-        drawVfx(ctx, "dust", loser.x, floorY - 30, 320, 0, 0.65);
+        drawVfx(ctx, "block", loser.x, floorY - 155, 290 + Math.sin(t * 18) * 20, -t * 3, 0.8);
+      } else if (type === "santiago") {
+        // SAMUEL — ASALTO FANTASMA (Rapid Multi-Angle Sweeping Crimson Blade Storm!)
+        const V = window.MendozaVFX;
+        for (let i = 0; i < 4; i++) {
+          const st = 2.2 + i * 0.55;
+          if (t < st) continue;
+          const sp = Math.min(0.99, (t - st) / 0.55);
+          if (V) {
+            V.drawSweepingSlash(ctx, loser.x + (i % 2 ? 20 : -20), floorY - 155 + (i - 1.5) * 26, 170, -2.4 + i * 0.5, 0.9 + i * 0.4, sp, "#ef4444", "#fde047", 30);
+          }
+        }
+        if (V) V.drawGroundDust(ctx, loser.x, floorY - 6, (t * 1.2) % 1, 1.3);
       } else {
-        // SAMANTHA (SKATES) / CAMILA WAYA (HEARTS) / EMILY (12 UVAS): Rich Vortex of Sparks, Fire & Rings!
-        drawVfx(ctx, "block", loser.x, floorY - 155, 320 + Math.sin(t * 12) * 25, t * 2.5, 0.85);
-        drawVfx(ctx, "fire", loser.x, floorY - 155, 300, -t * 3, 0.72);
-        drawVfx(ctx, "spark", loser.x, floorY - 155, 360, t * 4, 0.95);
+        // SAMANTHA (SKATES) / CAMILA WAYA (HEARTS) / EMILY (12 UVAS): Dynamic Energy Vortex + Speed Lines!
+        const V = window.MendozaVFX;
+        if (V) {
+          V.drawSpeedLines(ctx, worldW, arenaH - topWorldY, loser.x, floorY - 155, winner.data.color || "#fde047", 0.32, t);
+          V.drawImpactBurst(ctx, loser.x, floorY - 155, (t * 1.8) % 1, winner.data.color || "#fde047", 1.55, winner.facing);
+          V.drawSweepingSlash(ctx, loser.x, floorY - 155, 165, t * 4, t * 4 + 2.8, 0.55, winner.data.color || "#ec4899", "#ffffff", 24);
+        }
+        drawVfx(ctx, "block", loser.x, floorY - 155, 280 + Math.sin(t * 12) * 22, t * 2.5, 0.72);
         ctx.fillStyle = "#fde047";
-        ctx.font = "900 40px 'Cinzel', serif";
+        ctx.font = "900 36px 'Cinzel', serif";
         ctx.textAlign = "center";
-        ctx.fillText(winner.data.fatalityName, midX, 170);
+        ctx.shadowColor = "rgba(0,0,0,0.95)";
+        ctx.shadowBlur = 12;
+        ctx.fillText(winner.data.fatalityName, midX, 174);
+        ctx.shadowBlur = 0;
       }
+      // Subtle rising embers throughout Act 2 (true viewport coordinates!)
+      if (window.MendozaVFX) window.MendozaVFX.drawEmbers(ctx, worldW, arenaH - topWorldY, t, winner.data.color || "#fb923c", 22, 0.65, leftWorldX, topWorldY);
     }
 
     // ================= ACT 3 (5.1s -> 6.9s): SLOW-MOTION (0.18x) MK11 X-RAY SKELETON FRACTURE =================
     if (t >= 5.1 && t < 6.9) {
+      const V = window.MendozaVFX;
+      const viewH = arenaH - topWorldY;
       const xp = Math.min(1, (t - 5.1) / 1.8);
-      // X-Ray initial flash
+      // Crisp white-blue X-Ray flash
       if (xp < 0.14) {
-        ctx.fillStyle = `rgba(220, 240, 255, ${(1 - xp / 0.14) * 0.8})`;
-        ctx.fillRect(leftWorldX - 40, topWorldY - 40, worldW + 80, arenaH - topWorldY + 120);
+        ctx.fillStyle = `rgba(220, 240, 255, ${(1 - xp / 0.14) * 0.78})`;
+        ctx.fillRect(leftWorldX - 40, topWorldY - 40, worldW + 80, viewH + 120);
       }
-      const xSize = 335 + Math.sin(xp * Math.PI) * 38;
-      // Glowing lightning & spark burst erupting from the fracture!
-      drawVfx(ctx, "lightning", loser.x, loser.y - 160, 410, t * 2, 0.78);
-      drawVfx(ctx, "spark", loser.x, loser.y - 160, 380, -t * 3, 0.9);
+      const xSize = 330 + Math.sin(xp * Math.PI) * 34;
       if (FX.xray.complete && FX.xray.naturalWidth) {
         ctx.save();
         ctx.globalCompositeOperation = "screen";
@@ -751,9 +804,15 @@
         ctx.drawImage(FX.xray, loser.x - xSize * 0.5, loser.y - xSize * 0.96, xSize, xSize);
         ctx.restore();
       }
+      // Real branching X-Ray bone fracture web + fractal lightning + RGB chromatic lens split (true viewport coords!)
+      if (V) {
+        V.drawXRayFracture(ctx, loser.x, loser.y - 165, xp, "#38bdf8");
+        V.drawLightningBolt(ctx, loser.x - 130, loser.y - 245, loser.x + 130, loser.y - 95, { color: "#38bdf8", width: 3.2, displace: 28, seed: Math.floor(t * 20), branches: 2, alpha: 0.72 * (1 - xp * 0.4) });
+        V.drawChromaticOverlay(ctx, worldW, viewH, 0.72 * (1 - xp * 0.35), "rgba(15, 23, 42, 0.58)", leftWorldX, topWorldY);
+      }
       // Carlos comedic second knee X-Ray crack!
       if (type === "knee" && t >= 5.95 && FX.xray.complete && FX.xray.naturalWidth) {
-        drawVfx(ctx, "spark", winner.x, winner.y - 95, 220, t * 4, 0.9);
+        if (V) V.drawXRayFracture(ctx, winner.x, winner.y - 95, Math.min(1, (t - 5.95) / 0.8), "#fde047");
         ctx.save();
         ctx.globalCompositeOperation = "screen";
         ctx.globalAlpha = 0.88;
@@ -762,11 +821,22 @@
       }
     }
 
-    // ================= ACT 4 (6.9s -> 9.0s): CRIMSON SLASH + FALLEN CONCRETE DUST + FATALITY STAMP =================
+    // ================= ACT 4 (6.9s -> 9.0s): DYNAMIC CRIMSON BLADE SLASH + RISING EMBERS + CONCRETE DUST =================
     if (t >= 6.9) {
-      const sp = Math.min(1, (t - 6.9) / 0.45);
-      drawVfx(ctx, "slash", midX, 340, 620 * (0.7 + 0.3 * sp), -0.18, 0.75 * (1 - Math.max(0, (t - 7.8) / 1.2)));
-      drawVfx(ctx, "dust", loser.x, floorY - 25, 340, 0, 0.65 * (1 - Math.max(0, (t - 8.0) / 1.0)));
+      const V = window.MendozaVFX;
+      const viewH = arenaH - topWorldY;
+      const sp = Math.min(0.99, (t - 6.9) / 0.65);
+      const fade = 1 - Math.max(0, (t - 8.2) / 0.8);
+      if (V) {
+        // Two crisp sweeping crimson-gold energy slashes behind the FATALITY stamp (ZERO blurry JPGs!)
+        if (sp < 0.98) {
+          V.drawSweepingSlash(ctx, midX, 345, 285, -2.35, 0.75, sp, "#dc2626", "#fef08a", 42);
+          V.drawSweepingSlash(ctx, midX, 355, 255, 2.55, -0.55, Math.max(0, sp - 0.14), "#991b1b", "#fca5a5", 30);
+        }
+        V.drawGroundDust(ctx, loser.x, floorY - 6, Math.min(1, (t - 6.9) / 1.1), 1.55);
+        V.drawEmbers(ctx, worldW, viewH, t, "#ef4444", 34, 0.85 * fade, leftWorldX, topWorldY);
+        V.drawChromaticOverlay(ctx, worldW, viewH, 0.65 * fade, "rgba(69, 10, 10, 0.62)", leftWorldX, topWorldY);
+      }
     }
 
     ctx.restore();

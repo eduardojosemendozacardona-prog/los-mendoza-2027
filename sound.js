@@ -12,23 +12,32 @@
   let softClipCurve = null;
   let muted = false;
 
-  // Real pre-mastered studio MP3 clips (voices + cinema SFX)
+  // Real pre-mastered studio MP3 clips (voices + multi-variation cinema SFX + crowd cheer)
   const AUDIO_FILES = {
-    voice_round1:   "assets/audio/voice_round1.mp3",
-    voice_round2:   "assets/audio/voice_round2.mp3",
-    voice_round3:   "assets/audio/voice_round3.mp3",
-    voice_fight:    "assets/audio/voice_fight.mp3",
-    voice_finish:   "assets/audio/voice_finish.mp3",
-    voice_fatality: "assets/audio/voice_fatality.mp3",
-    voice_ko:       "assets/audio/voice_ko.mp3",
-    voice_flawless: "assets/audio/voice_flawless.mp3",
-    voice_sabroso:  "assets/audio/voice_sabroso.mp3",
-    voice_hurt_m:   "assets/audio/voice_hurt_m.mp3",
-    voice_hurt_f:   "assets/audio/voice_hurt_f.mp3",
-    voice_ko_m:     "assets/audio/voice_ko_m.mp3",
-    voice_ko_f:     "assets/audio/voice_ko_f.mp3",
-    sfx_punch:        "assets/audio/sfx_punch.mp3",
-    sfx_kick:         "assets/audio/sfx_kick.mp3",
+    voice_round1:     "assets/audio/voice_round1.mp3",
+    voice_round2:     "assets/audio/voice_round2.mp3",
+    voice_round3:     "assets/audio/voice_round3.mp3",
+    voice_fight:      "assets/audio/voice_fight.mp3",
+    voice_finish:     "assets/audio/voice_finish.mp3",
+    voice_fatality:   "assets/audio/voice_fatality.mp3",
+    voice_ko:         "assets/audio/voice_ko.mp3",
+    voice_flawless:   "assets/audio/voice_flawless.mp3",
+    voice_first_hit:  "assets/audio/voice_first_hit.mp3",
+    voice_brutal:     "assets/audio/voice_brutal.mp3",
+    voice_excellent:  "assets/audio/voice_excellent.mp3",
+    voice_sabroso:    "assets/audio/voice_sabroso.mp3",
+    voice_hurt_m:     "assets/audio/voice_hurt_m.mp3",
+    voice_hurt_f:     "assets/audio/voice_hurt_f.mp3",
+    voice_ko_m:       "assets/audio/voice_ko_m.mp3",
+    voice_ko_f:       "assets/audio/voice_ko_f.mp3",
+    sfx_punch_1:      "assets/audio/sfx_punch_1.mp3",
+    sfx_punch_2:      "assets/audio/sfx_punch_2.mp3",
+    sfx_punch_3:      "assets/audio/sfx_punch_3.mp3",
+    sfx_kick_1:       "assets/audio/sfx_kick_1.mp3",
+    sfx_kick_2:       "assets/audio/sfx_kick_2.mp3",
+    sfx_block:        "assets/audio/sfx_block.mp3",
+    sfx_slash:        "assets/audio/sfx_slash.mp3",
+    sfx_crowd_cheer:  "assets/audio/sfx_crowd_cheer.mp3",
     sfx_uppercut:     "assets/audio/sfx_uppercut.mp3",
     sfx_knockdown:    "assets/audio/sfx_knockdown.mp3",
     sfx_gong:         "assets/audio/sfx_gong.mp3",
@@ -476,41 +485,58 @@
       filteredNoise({ dur: isHeavy ? 0.16 : 0.1, vol: isHeavy ? 0.22 : 0.15, filterType: "bandpass", freq: jitter(isHeavy ? 420 : 620), freqEnd: jitter(isHeavy ? 2400 : 1950), q: isHeavy ? 2.4 : 1.9, wet: 0.1 });
     },
 
-    // Real Mastered Studio Combat SFX + Vocal Pain Grunts!
+    // Real Mastered Studio Multi-Variation Combat SFX + Vocal Pain Grunts + Sidewalk Crowd Cheer!
     punch(combo = 1) {
-      const rate = jitter(1 + Math.min(0.12, (combo - 1) * 0.03), 0.06);
-      if (!playSample("sfx_punch", { vol: 0.92, rate })) {
+      const rate = jitter(1 + Math.min(0.12, (combo - 1) * 0.03), 0.05);
+      const key = `sfx_punch_${1 + (Math.floor(Math.random() * 3))}`;
+      if (!playSample(key, { vol: 0.94, rate })) {
         tone({ freq: 185, freqEnd: 48, dur: 0.12, type: "sine", vol: 0.34 });
       }
     },
     kick(combo = 1) {
-      const rate = jitter(1 + Math.min(0.1, (combo - 1) * 0.025), 0.06);
-      if (!playSample("sfx_kick", { vol: 0.96, rate })) {
+      const rate = jitter(1 + Math.min(0.1, (combo - 1) * 0.025), 0.05);
+      const key = `sfx_kick_${1 + (Math.floor(Math.random() * 2))}`;
+      if (!playSample(key, { vol: 0.98, rate })) {
         tone({ freq: 150, freqEnd: 34, dur: 0.18, type: "sine", vol: 0.42 });
       }
     },
     uppercut() {
-      duckMusic(0.45, 0.3);
+      duckMusic(0.48, 0.28);
       playSample("sfx_uppercut", { vol: 1.0, rate: jitter(1.0, 0.04) });
+      this.crowdCheer(0.42, 0.12);
     },
     knockdown() {
       playSample("sfx_knockdown", { vol: 0.96, rate: jitter(1.0, 0.05) });
     },
+    crowdCheer(vol = 0.55, delay = 0) {
+      const now = performance.now();
+      if (now - (this._lastCrowdTs || 0) < 1200) return;
+      this._lastCrowdTs = now;
+      playSample("sfx_crowd_cheer", { vol, rate: jitter(1.0, 0.06), delay });
+    },
     pain(gender = "m") {
-      playSample(gender === "f" ? "voice_hurt_f" : "voice_hurt_m", { vol: 0.82, rate: jitter(1.0, 0.07) });
+      playSample(gender === "f" ? "voice_hurt_f" : "voice_hurt_m", { vol: 0.84, rate: jitter(1.0, 0.09) });
     },
     koScream(gender = "m") {
-      playSample(gender === "f" ? "voice_ko_f" : "voice_ko_m", { vol: 0.95, rate: jitter(1.0, 0.04) });
+      playSample(gender === "f" ? "voice_ko_f" : "voice_ko_m", { vol: 0.96, rate: jitter(1.0, 0.04) });
     },
     block() {
-      tone({ freq: jitter(215), freqEnd: 92, dur: 0.07, type: "triangle", vol: 0.26, attack: 0.0015 });
-      filteredNoise({ dur: 0.04, vol: 0.2, attack: 0.001, filterType: "bandpass", freq: jitter(2100), q: 2.2 });
-      [1180, 1740, 2620].forEach((f, idx) => {
-        tone({ freq: jitter(f, 0.03), dur: 0.055 - idx * 0.008, type: "sine", vol: 0.11 - idx * 0.025, attack: 0.001, wet: 0.14 });
-      });
+      if (!playSample("sfx_block", { vol: 0.9, rate: jitter(1.0, 0.07) })) {
+        tone({ freq: jitter(215), freqEnd: 92, dur: 0.07, type: "triangle", vol: 0.26, attack: 0.0015 });
+      }
     },
     toasty() {
-      playSample("voice_sabroso", { vol: 0.95, rate: 1.0 });
+      playSample("voice_sabroso", { vol: 0.96, rate: 1.0 });
+    },
+    firstHit() {
+      playSample("voice_first_hit", { vol: 0.94, isVoice: true });
+    },
+    brutalCombo() {
+      playSample("voice_brutal", { vol: 0.98, isVoice: true });
+      this.crowdCheer(0.5, 0.1);
+    },
+    excellent() {
+      playSample("voice_excellent", { vol: 0.96, isVoice: true });
     },
 
     // Super & Status
@@ -524,6 +550,7 @@
     superHit() {
       duckMusic(0.55, 0.26);
       playSample("sfx_uppercut", { vol: 1.0, rate: 0.9 });
+      this.crowdCheer(0.58, 0.14);
     },
     heal() {
       [523.2, 659.2, 783.9, 1046.5].forEach((f, idx) => tone({ freq: f, dur: 0.22, type: "sine", vol: 0.14, delay: idx * 0.06, wet: 0.38 }));
@@ -544,8 +571,9 @@
       playSample("sfx_gong", { vol: 0.55, rate: 1.45 });
     },
     slash() {
-      filteredNoise({ dur: 0.14, vol: 0.32, attack: 0.001, filterType: "bandpass", freq: 4200, freqEnd: 750, q: 3.2, drive: 0.5, wet: 0.22 });
-      tone({ freq: 1450, freqEnd: 280, dur: 0.11, type: "sawtooth", vol: 0.15, lpFreq: 2800 });
+      if (!playSample("sfx_slash", { vol: 0.94, rate: jitter(1.0, 0.08) })) {
+        filteredNoise({ dur: 0.14, vol: 0.32, attack: 0.001, filterType: "bandpass", freq: 4200, freqEnd: 750, q: 3.2, drive: 0.5, wet: 0.22 });
+      }
     },
     laserBlast() {
       tone({ freq: 920, freqEnd: 110, dur: 0.45, type: "sawtooth", vol: 0.26, drive: 0.6, lpFreq: 3200, lpFreqEnd: 360, lpQ: 4, wet: 0.32 });
