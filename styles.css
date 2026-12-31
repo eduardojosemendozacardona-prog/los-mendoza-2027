@@ -176,6 +176,12 @@ body.fighting #app {
   color: #fef08a; border-radius: 8px; padding: 5px 8px;
   font-size: 11px; font-weight: 800; cursor: pointer;
 }
+.mini-fat {
+  background: linear-gradient(180deg, rgba(153, 27, 27, 0.9), rgba(69, 10, 10, 0.95));
+  border: 1px solid rgba(248, 113, 113, 0.7);
+  color: #fecaca; border-radius: 8px; padding: 5px 7px;
+  font-size: 10.5px; font-weight: 800; cursor: pointer; white-space: nowrap;
+}
 
 /* Primary Fight CTA */
 .cta-fight {
@@ -387,6 +393,85 @@ body.fighting #app {
   background: #08050b;
 }
 #fightCanvas { width: 100%; height: 100%; display: block; }
+
+/* Widescreen Cinema Letterbox Bars (Mortal Kombat 11 Fatality Mode) */
+.cine-bar {
+  position: absolute;
+  left: 0; right: 0;
+  height: 11%;
+  background: #020104;
+  z-index: 6;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease-out, transform 0.3s ease-out;
+}
+.cine-bar.top { top: 0; border-bottom: 1px solid rgba(220, 38, 38, 0.45); transform: translateY(-100%); }
+.cine-bar.bot { bottom: 0; border-top: 1px solid rgba(220, 38, 38, 0.45); transform: translateY(100%); }
+.cine-bar.show { opacity: 1; transform: translateY(0); }
+
+.fatality-sub {
+  position: absolute;
+  bottom: 13%; left: 0; right: 0;
+  text-align: center;
+  font-family: 'Cinzel', serif;
+  font-weight: 900;
+  font-size: clamp(16px, 4.2vw, 28px);
+  letter-spacing: 2.5px;
+  color: #fef08a;
+  text-shadow: 0 3px 0 #450a0a, 0 0 22px rgba(220, 38, 38, 0.95);
+  z-index: 7;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.28s ease-out;
+}
+.fatality-sub.show { opacity: 1; }
+
+/* Iconic Blood-Metal Carved FATALITY Freeze-Frame Stamp */
+.fatality-stamp {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  z-index: 8;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(1.8);
+  transition: opacity 0.22s ease-out, transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  padding: 16px;
+  text-align: center;
+}
+.fatality-stamp.show { opacity: 1; transform: scale(1); }
+.fat-word {
+  font-family: 'Cinzel', serif;
+  font-weight: 900;
+  font-size: clamp(46px, 13vw, 96px);
+  letter-spacing: 6px;
+  line-height: 0.95;
+  background: linear-gradient(180deg, #fecaca 0%, #dc2626 42%, #7f1d1d 85%, #2a0404 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 6px 0 #1c0204) drop-shadow(0 0 32px rgba(220, 38, 38, 0.95));
+}
+.fat-name {
+  font-family: 'Teko', sans-serif;
+  font-weight: 700;
+  font-size: clamp(22px, 5.5vw, 38px);
+  letter-spacing: 3px;
+  color: #fde047;
+  text-shadow: 0 3px 0 #450a0a, 0 0 18px rgba(0, 0, 0, 0.95);
+}
+.fat-win {
+  font-family: 'Cinzel', serif;
+  font-weight: 900;
+  font-size: clamp(16px, 4vw, 26px);
+  letter-spacing: 3px;
+  color: #f8fafc;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95);
+}
 
 /* Authentic UMK3 / MK11 Side-of-Screen Combo Counter */
 .combo-counter {

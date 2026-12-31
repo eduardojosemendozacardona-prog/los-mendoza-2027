@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Teko:wght@600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="styles.css?v=7" />
 </head>
 <body>
   <div id="app">
@@ -50,13 +50,14 @@
           <div class="slot-avatar-ring p1-ring">
             <img id="p1Avatar" src="" alt="" />
           </div>
-          <strong id="p1Name">Abuela Sergina</strong>
-          <small id="p1Super">¡CHANCLETALITY!</small>
+          <strong id="p1Name">Sergina</strong>
+          <small id="p1Super">CADENA DE LAS 5:00 A.M.</small>
         </button>
 
         <div class="vs-mid">
           <span class="vs-letters">VS</span>
           <button id="btnRandom" class="mini-rand" type="button" title="Combate al azar">🎲 Azar</button>
+          <button id="btnDemoFatality" class="mini-fat" type="button" title="Ver el Fatality cinematográfico de J1">🩸 Ver Fatality</button>
         </div>
 
         <button id="slotP2" class="fighter-slot" type="button">
@@ -65,7 +66,7 @@
             <img id="p2Avatar" src="" alt="" />
           </div>
           <strong id="p2Name">Carlos</strong>
-          <small id="p2Super">¡RODILLALITY!</small>
+          <small id="p2Super">CRUJIDO DE MENISCO</small>
         </button>
       </section>
 
@@ -96,7 +97,7 @@
             <img id="hudP1Img" class="fh-img" src="" alt="" />
             <div class="fh-meta">
               <div class="fh-name-row">
-                <strong id="hudP1Name">ABUELA SERGINA</strong>
+                <strong id="hudP1Name">SERGINA</strong>
                 <span id="hudP1Dots" class="round-dots">○ ○</span>
               </div>
               <div class="hp-track">
@@ -148,6 +149,16 @@
       <!-- Canvas Stage -->
       <div id="arenaWrap" class="arena-wrap">
         <canvas id="fightCanvas"></canvas>
+        <!-- Widescreen Cinema Letterbox Bars (Act 1-4 Fatality) -->
+        <div id="cineBarTop" class="cine-bar top"></div>
+        <div id="cineBarBot" class="cine-bar bot"></div>
+        <div id="fatalitySub" class="fatality-sub">«CADENA DE LAS 5:00 A.M.»</div>
+        <div id="fatalityStamp" class="fatality-stamp">
+          <div class="fat-word">FATALITY</div>
+          <div class="fat-name">CADENA DE LAS 5:00 A.M.</div>
+          <div class="fat-win">SERGINA WINS</div>
+        </div>
+
         <div id="comboP1" class="combo-counter left"><strong>3 HITS</strong><span>28% DAÑO</span></div>
         <div id="comboP2" class="combo-counter right"><strong>3 HITS</strong><span>28% DAÑO</span></div>
         <div id="announceOverlay" class="announce-overlay" aria-live="polite"></div>
@@ -155,8 +166,8 @@
         <div id="waToast" class="wa-toast" aria-live="polite">
           <div class="wa-icon">💬</div>
           <div class="wa-body">
-            <strong>WhatsApp · Mamá Julieta</strong>
-            <span>¡Dios te bendiga, mijo! Feliz Año Nuevo 🙏🌹</span>
+            <strong>WhatsApp · Sergina (5:00 a. m.)</strong>
+            <span>Buenos días mijo, que Dios me lo bendiga hoy 🙏🌹</span>
           </div>
         </div>
         <!-- Classic MK "TOASTY!" / "¡SABROSO!" Corner Pop-In -->
@@ -196,8 +207,8 @@
         <div class="win-avatar-ring">
           <img id="winAvatar" class="win-avatar" src="" alt="" />
         </div>
-        <h2 id="winTitle" class="win-title">ABUELA SERGINA WINS</h2>
-        <div id="winSub" class="win-sub">¡CHANCLETALITY!</div>
+        <h2 id="winTitle" class="win-title">SERGINA WINS</h2>
+        <div id="winSub" class="win-sub">CADENA DE LAS 5:00 A.M.</div>
         <p id="winQuote" class="win-quote"></p>
 
         <div class="win-stats">
@@ -220,8 +231,10 @@
     </section>
   </div>
 
-  <script src="characters.js?v=6"></script>
-  <script src="sound.js?v=6"></script>
-  <script src="game.js?v=6"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" defer></script>
+  <script src="characters.js?v=7"></script>
+  <script src="sound.js?v=7"></script>
+  <script src="fatalities.js?v=7"></script>
+  <script src="game.js?v=7"></script>
 </body>
 </html>

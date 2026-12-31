@@ -164,11 +164,24 @@
       announceVoice("¡Remátalo!");
     },
     fatality: (nameText) => {
-      noise(0.55, 0.45, 900);
-      tone(95, 0.7, "sawtooth", 0.3, 28);
-      tone(140, 0.5, "square", 0.2, 36, 0.12);
-      tone(62, 0.9, "triangle", 0.32, 24, 0.22);
-      announceVoice(nameText || "¡Fatality!");
+      noise(0.45, 0.38, 900);
+      tone(95, 0.7, "sawtooth", 0.28, 28);
+      tone(140, 0.5, "square", 0.18, 36, 0.12);
+      if (nameText) announceVoice(nameText);
+    },
+    xrayCrack: () => {
+      // Iconic MK11 slow-motion bone-crunch + sub-bass drop!
+      noise(0.18, 0.48, 3200);
+      noise(0.28, 0.42, 900, 0.06);
+      tone(190, 0.16, "sawtooth", 0.32, 34);
+      tone(68, 0.55, "sine", 0.38, 24, 0.04);
+    },
+    fatalityStamp: (winnerName) => {
+      // Heavy metallic blood-stamp boom + deep announcer "FATALITY!"
+      tone(82, 0.9, "sawtooth", 0.3, 24);
+      tone(165, 0.7, "triangle", 0.24, 140);
+      noise(0.35, 0.32, 1200);
+      announceVoice(`¡Fatality! ${winnerName || ""} gana`);
     },
     ko: () => {
       noise(0.32, 0.38, 800);
