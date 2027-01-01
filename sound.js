@@ -46,6 +46,8 @@
     sfx_wa_ping:      "assets/audio/sfx_wa_ping.mp3",
     sfx_laser:        "assets/audio/sfx_laser.mp3",
     sfx_electric:     "assets/audio/sfx_electric.mp3",
+    sfx_dash:         "assets/audio/sfx_dash.mp3",
+    sfx_breaker:      "assets/audio/sfx_breaker.mp3",
     sfx_punch_1:      "assets/audio/sfx_punch_1.mp3",
     sfx_punch_2:      "assets/audio/sfx_punch_2.mp3",
     sfx_punch_3:      "assets/audio/sfx_punch_3.mp3",
@@ -580,6 +582,15 @@
       duckMusic(0.55, 0.26);
       playSample("sfx_uppercut", { vol: 1.0, rate: 0.9 });
       this.crowdCheer(0.58, 0.14);
+    },
+    dash() {
+      if (playSample("sfx_dash", { vol: 0.72, rate: jitter(1.0, 0.08) })) return;
+      filteredNoise({ dur: 0.14, vol: 0.18, filterType: "bandpass", freq: 1400, freqEnd: 2800, q: 2 });
+    },
+    breaker() {
+      duckMusic(0.65, 0.22);
+      if (playSample("sfx_breaker", { vol: 0.95 })) return;
+      playSample("sfx_thunder", { vol: 0.85, rate: 1.25 });
     },
     heal() {
       if (playSample("sfx_heal", { vol: 0.78 })) return;

@@ -114,8 +114,9 @@
       winner,
       loser,
       type: winner.data.fatalityType || winner.data.superType,
+      origWinnerX: winner.x,
       t: 0,
-      duration: 9.0,
+      duration: 11.4,
       act2SoundFired: false,
       xrayFired: false,
       kneeFired: false,
@@ -125,10 +126,10 @@
       cuesFired: {},
       callbacks: callbacks || {},
       waCards: [
-        { txt: "Buenos días mijo, Dios lo bendiga", time: "5:00 a. m.", delay: 1.6 },
-        { txt: "Amén · Que la Virgen lo cubra", time: "5:01 a. m.", delay: 2.2 },
-        { txt: "No salga sin saco que hace frío", time: "5:02 a. m.", delay: 2.8 },
-        { txt: "999+ MENSAJES SIN LEER", time: "5:03 a. m.", delay: 3.45, gold: true }
+        { txt: "Buenos días mijo, Dios lo bendiga", time: "5:00 a. m.", delay: 1.8 },
+        { txt: "Amén · Que la Virgen lo cubra", time: "5:01 a. m.", delay: 2.7 },
+        { txt: "No salga sin saco que hace frío", time: "5:02 a. m.", delay: 3.6 },
+        { txt: "999+ MENSAJES SIN LEER", time: "5:03 a. m.", delay: 4.6, gold: true }
       ]
     };
 
@@ -174,8 +175,8 @@
     const { t, winner, loser, type, callbacks } = active;
     const sfx = window.KombatSound;
 
-    // Act 2 start at 1.5s
-    if (!active.act2SoundFired && t >= 1.5) {
+    // Act 2 start at 1.6s (lasts 5.2s -> 6.8s for real storytelling & comedy!)
+    if (!active.act2SoundFired && t >= 1.6) {
       active.act2SoundFired = true;
       if (sfx) sfx.superCast();
       const sub = document.getElementById("fatalitySub");
@@ -186,39 +187,58 @@
       }
     }
 
-    // Specialized per-Fatality Act 2 audio & shake choreography
-    if (sfx && t >= 1.5 && t < 5.1) {
-      if (type === "whatsapp") {
-        active.waCards.forEach((c, idx) => cueOnce(`wa_${idx}`, t >= c.delay, () => { sfx.waPing(); if (callbacks.shake) callbacks.shake(0.12); }));
-        cueOnce("wa_beam", t >= 4.25, () => { sfx.thunder(); if (callbacks.shake) callbacks.shake(0.38); });
-      } else if (type === "lightning") {
-        [2.0, 2.8, 3.6].forEach((tm, idx) => cueOnce(`bolt_${idx}`, t >= tm, () => { sfx.thunder(); if (callbacks.shake) callbacks.shake(0.32); }));
-      } else if (type === "books") {
-        cueOnce("b_slam", t >= 3.1, () => { sfx.stampSlam(); if (callbacks.shake) callbacks.shake(0.38); });
-      } else if (type === "calc") {
-        cueOnce("c_slam", t >= 3.3, () => { sfx.stampSlam(); if (callbacks.shake) callbacks.shake(0.38); });
-      } else if (type === "uvas") {
-        [1.7, 2.45, 3.2, 4.0].forEach((tm, idx) => cueOnce(`bell_${idx}`, t >= tm, () => sfx.bellChime()));
-      } else if (type === "teleport") {
-        [2.1, 2.8, 3.4].forEach((tm, idx) => cueOnce(`tick_${idx}`, t >= tm, () => sfx.select()));
-        [3.75, 4.05, 4.35].forEach((tm, idx) => cueOnce(`sl_${idx}`, t >= tm, () => { sfx.slash(); if (callbacks.shake) callbacks.shake(0.2); }));
-      } else if (type === "ai") {
-        cueOnce("ai_scan", t >= 2.1, () => sfx.select());
-        cueOnce("ai_del", t >= 3.2, () => { sfx.waPing(); if (callbacks.shake) callbacks.shake(0.14); });
-        cueOnce("ai_beam", t >= 4.0, () => { sfx.laserBlast(); if (callbacks.shake) callbacks.shake(0.42); });
-      } else if (type === "volt") {
-        cueOnce("v_zap1", t >= 2.4, () => { sfx.electricZap(); if (callbacks.shake) callbacks.shake(0.22); });
-        cueOnce("v_zap2", t >= 3.9, () => { sfx.thunder(); if (callbacks.shake) callbacks.shake(0.35); });
-      } else if (type === "santiago") {
-        [2.4, 3.1, 3.8, 4.3].forEach((tm, idx) => cueOnce(`sh_${idx}`, t >= tm, () => { sfx.slash(); if (callbacks.shake) callbacks.shake(0.22); }));
+    // Nataly "Tarde como siempre" live physical staging:
+    // 1.6s -> 5.1s: Nataly leaves off-screen while the opponent gets bored, crouches, yawns!
+    // 5.1s -> 6.8s: Nataly teleports back like a meteor yelling "¡YA LLEGUÉ!" and slashes!
+    if (type === "teleport" && t >= 1.6 && t < 6.8) {
+      if (t < 5.05) {
+        winner.x = active.origWinnerX - winner.facing * 920; // off-screen!
+        loser.state = t > 3.2 ? "crouch" : "idle"; // gets bored & sits/crouches waiting!
       } else {
-        cueOnce("gen_w1", t >= 2.3, () => sfx.whoosh(true));
-        cueOnce("gen_h1", t >= 3.85, () => { sfx.superHit(); if (callbacks.shake) callbacks.shake(0.36); });
+        const rp = Math.min(1, (t - 5.05) / 0.25);
+        winner.x = active.origWinnerX + (loser.x - winner.facing * 120 - active.origWinnerX) * rp;
+        winner.state = "uppercut";
+        loser.state = "dizzy";
       }
     }
 
-    // Act 3 (5.1s): MK11 Slow-Motion (0.18x) X-Ray Skeleton Fracture!
-    if (!active.xrayFired && t >= 5.1) {
+    // Specialized per-Fatality Act 2 audio & shake choreography (1.6s -> 6.8s)
+    if (sfx && t >= 1.6 && t < 6.8) {
+      if (type === "whatsapp") {
+        active.waCards.forEach((c, idx) => cueOnce(`wa_${idx}`, t >= c.delay, () => { sfx.waPing(); if (callbacks.shake) callbacks.shake(0.12); }));
+        cueOnce("wa_beam", t >= 5.6, () => { sfx.thunder(); if (callbacks.shake) callbacks.shake(0.42); });
+      } else if (type === "lightning") {
+        [2.2, 3.4, 4.7, 5.9].forEach((tm, idx) => cueOnce(`bolt_${idx}`, t >= tm, () => { sfx.thunder(); if (callbacks.shake) callbacks.shake(0.32); }));
+      } else if (type === "books") {
+        cueOnce("b_slam", t >= 4.2, () => { sfx.stampSlam(); if (callbacks.shake) callbacks.shake(0.42); });
+      } else if (type === "calc") {
+        cueOnce("c_slam", t >= 4.4, () => { sfx.stampSlam(); if (callbacks.shake) callbacks.shake(0.42); });
+      } else if (type === "uvas") {
+        [1.9, 2.7, 3.5, 4.3, 5.1, 5.9].forEach((tm, idx) => cueOnce(`bell_${idx}`, t >= tm, () => { sfx.bellChime(); if (callbacks.shake) callbacks.shake(0.12); }));
+      } else if (type === "teleport") {
+        cueOnce("nat_wa", t >= 2.0, () => sfx.waPing());
+        [2.6, 3.3, 4.0, 4.6].forEach((tm, idx) => cueOnce(`tick_${idx}`, t >= tm, () => sfx.select()));
+        cueOnce("nat_arrive", t >= 5.05, () => { sfx.thunder(); if (callbacks.shake) callbacks.shake(0.45); });
+        [5.35, 5.75, 6.15].forEach((tm, idx) => cueOnce(`sl_${idx}`, t >= tm, () => { sfx.slash(); if (callbacks.shake) callbacks.shake(0.24); }));
+      } else if (type === "ai") {
+        cueOnce("ai_scan", t >= 2.2, () => sfx.select());
+        cueOnce("ai_del", t >= 3.6, () => { sfx.waPing(); if (callbacks.shake) callbacks.shake(0.16); });
+        cueOnce("ai_beam", t >= 5.2, () => { sfx.laserBlast(); if (callbacks.shake) callbacks.shake(0.46); });
+      } else if (type === "volt") {
+        cueOnce("v_zap1", t >= 2.6, () => { sfx.electricZap(); if (callbacks.shake) callbacks.shake(0.24); });
+        cueOnce("v_zap2", t >= 4.2, () => { sfx.electricZap(); if (callbacks.shake) callbacks.shake(0.28); });
+        cueOnce("v_zap3", t >= 5.6, () => { sfx.thunder(); if (callbacks.shake) callbacks.shake(0.4); });
+      } else if (type === "santiago") {
+        [2.5, 3.4, 4.3, 5.2, 6.0].forEach((tm, idx) => cueOnce(`sh_${idx}`, t >= tm, () => { sfx.slash(); if (callbacks.shake) callbacks.shake(0.24); }));
+      } else {
+        cueOnce("gen_w1", t >= 2.6, () => sfx.whoosh(true));
+        cueOnce("gen_w2", t >= 4.2, () => sfx.whoosh(true));
+        cueOnce("gen_h1", t >= 5.5, () => { sfx.superHit(); if (callbacks.shake) callbacks.shake(0.38); });
+      }
+    }
+
+    // Act 3 (6.8s -> 9.1s): MK11 Slow-Motion (0.18x) X-Ray Skeleton Fracture + Damage Dramatization!
+    if (!active.xrayFired && t >= 6.8) {
       active.xrayFired = true;
       loser.hp = 0;
       loser.state = "hurt";
@@ -226,36 +246,36 @@
         sfx.xrayCrack();
         if (sfx.koScream) sfx.koScream(loser.data.voiceGender || "m");
       }
-      if (callbacks.shake) callbacks.shake(0.72);
+      if (callbacks.shake) callbacks.shake(0.75);
       if (callbacks.spawnSparks) {
-        callbacks.spawnSparks(loser.x, loser.y - 150, "#dc2626", 56, 540, winner.facing);
-        callbacks.spawnSparks(loser.x, loser.y - 150, "#fde047", 34, 440, 0);
+        callbacks.spawnSparks(loser.x, loser.y - 150, "#dc2626", 62, 560, winner.facing);
+        callbacks.spawnSparks(loser.x, loser.y - 150, "#fde047", 38, 460, 0);
       }
     }
 
-    // Carlos comedic second knee X-Ray crack at 5.95s!
-    if (type === "knee" && !active.kneeFired && t >= 5.95) {
+    // Carlos comedic second knee X-Ray crack at 7.8s!
+    if (type === "knee" && !active.kneeFired && t >= 7.8) {
       active.kneeFired = true;
       if (sfx) sfx.boneSnap();
-      if (callbacks.shake) callbacks.shake(0.3);
+      if (callbacks.shake) callbacks.shake(0.32);
       if (callbacks.addFloater) callbacks.addFloater(winner.x, winner.y - 265, "¡AY MIS RODILLAS!", "#7dd3fc", 36);
     }
 
-    // Real KO fall onto sunlit Melgar concrete + real Victory pose at 6.45s!
-    if (!active.koFallFired && t >= 6.45) {
+    // Real KO fall onto sunlit Melgar concrete + real Victory pose at 8.6s!
+    if (!active.koFallFired && t >= 8.6) {
       active.koFallFired = true;
       loser.state = "ko";
       winner.state = "win";
       if (sfx) sfx.knockdown();
-      if (callbacks.spawnSparks) callbacks.spawnSparks(loser.x, 635, "#cbd5e1", 18, 240, 0);
+      if (callbacks.spawnSparks) callbacks.spawnSparks(loser.x, 635, "#cbd5e1", 20, 260, 0);
       if (callbacks.spawnFirework) {
         callbacks.spawnFirework();
         callbacks.spawnFirework();
       }
     }
 
-    // Act 4 (6.9s): Blood-Metal Carved FATALITY Freeze-Frame Stamp!
-    if (!active.stampFired && t >= 6.9) {
+    // Act 4 (9.1s -> 11.4s): Blood-Metal Carved FATALITY Freeze-Frame Stamp!
+    if (!active.stampFired && t >= 9.1) {
       active.stampFired = true;
       const sub = document.getElementById("fatalitySub");
       if (sub) sub.classList.remove("show");
@@ -281,18 +301,22 @@
 
   function getCameraOverride() {
     if (!active) return null;
-    const { t, winner, loser } = active;
-    if (t < 1.5) {
-      const p = Math.min(1, t / 0.8);
+    const { t, winner, loser, type } = active;
+    if (t < 1.6) {
+      const p = Math.min(1, t / 0.85);
       return { zoomMul: 1 + 0.24 * p, focusX: winner.x };
     }
-    if (t < 5.1) {
-      const p = Math.min(1, (t - 1.5) / 1.0);
+    if (t < 6.8) {
+      if (type === "teleport" && t < 5.05) {
+        // Focus cinematically on the bored opponent waiting alone!
+        return { zoomMul: 1.18, focusX: loser.x - winner.facing * 60 };
+      }
+      const p = Math.min(1, (t - 1.6) / 1.1);
       const midX = (winner.x + loser.x) * 0.5;
       return { zoomMul: 1.08, focusX: winner.x + (midX - winner.x) * p };
     }
-    if (t < 6.9) {
-      return { zoomMul: 1.32, focusX: loser.x };
+    if (t < 9.1) {
+      return { zoomMul: 1.35, focusX: loser.x };
     }
     return { zoomMul: 1.06, focusX: (winner.x + loser.x) * 0.5 };
   }
@@ -443,17 +467,82 @@
     ctx.restore();
   }
 
+  const VICTIM_DRAMA = {
+    whatsapp: "¡Basta de bendiciones!",
+    chancla: "¡La chancla no, por favor!",
+    lightning: "¡Se va a caer el cielo!",
+    knee: "¡Cuidado con esas rodillas!",
+    teleport: "¿Dónde está Nataly?...",
+    books: "¡Profe, súbame a 3.0!",
+    calc: "¡No tengo pa' la DIAN!",
+    chorro: "¡Ese número no existe!",
+    hearts: "¡Demasiado brillo dorado!",
+    ai: "¡No borres mi código!",
+    uvas: "¡Me atraganté con las 12!",
+    volt: "¡Se me pararon los pelos!",
+    bunuelo: "¡Me quemé la lengua!",
+    santiago: "¿¡Dónde se metió?!",
+    skates: "¡Cuidado con los patines!"
+  };
+
+  const DAMAGE_DIAGNOSIS = {
+    whatsapp: ["999+ CADENAS SIN LEER", "CELULAR FUNDIDO · DAÑO ESPIRITUAL 999%"],
+    chancla: ["IMPACTO DE CHANCLA SUPERSÓNICA", "TRAUMA DE INFANCIA · CRÍTICO 999%"],
+    lightning: ["TORMENTA EN LA SULTANA", "ELECTROCUCIÓN FAMILIAR · 10,000V"],
+    knee: ["RODILLAZO NUCLEAR", "2 RODILLAS ROTAS (INCLUYE LAS DE CARLOS)"],
+    teleport: ["2 HORAS ESPERANDO + GOLPE SORPRESA", "ABURRIMIENTO CRÓNICO + K.O. INSTANTÁNEO"],
+    books: ["NOTA FINAL: 0.0 · REPROBADO", "A RECUPERAR EN ENERO · SIN EXCUSA"],
+    calc: ["EMBARGO TOTAL DE LA DIAN", "DEUDA: $999,999,999 COP + INTERESES"],
+    chorro: ["CHORROCIENTOS MIL GOLPES", "DEMOSTRACIÓN MATEMÁTICA IRREFUTABLE"],
+    hearts: ["ENCANTO DORADO LETAL", "CORAZÓN DE ACERO · ESTILO 1000%"],
+    ai: ["sudo rm -rf /oponente", "ERROR 404: RIVAL ELIMINADO POR IA"],
+    uvas: ["12 CAMPANADAS DE MEDIANOCHE", "12 DESEOS CUMPLIDOS · CERO PIEDAD"],
+    volt: ["SOBRECARGA DE ALTO VOLTAJE", "BATERÍA AL 999% · CORTOCIRCUITO"],
+    bunuelo: ["VOLCÁN DE BUÑUELO RECIÉN FRITO", "QUEMADURA NAVIDEÑA GRADO 3"],
+    santiago: ["ASALTO FANTASMA SILENCIOSO", "4 CORTES SOMBRA ANTES DE PARPADEAR"],
+    skates: ["TURBO-SLALOM EN PATINES", "ATROPELLO NEÓN A 180 KM/H"]
+  };
+
+  function drawVictimDrama(ctx, loser, type, t) {
+    if (type === "teleport" && t < 5.05) return; // Nataly tiene su propia escena de aburrimiento
+    const bx = loser.x;
+    const by = loser.y - 255 + Math.sin(t * 9) * 5;
+    // Orbiting dizzy stars / sweat drops around victim head
+    ctx.save();
+    for (let i = 0; i < 3; i++) {
+      const a = t * 5.2 + i * (Math.PI * 2 / 3);
+      const sx = bx + Math.cos(a) * 44;
+      const sy = loser.y - 208 + Math.sin(a) * 11;
+      ctx.fillStyle = i % 2 === 0 ? "#fde047" : "#38bdf8";
+      ctx.font = "900 18px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(i % 2 === 0 ? "★" : "💧", sx, sy);
+    }
+    // Comic reaction speech bubble
+    const txt = VICTIM_DRAMA[type] || "¡NO PUEDE SER!";
+    ctx.font = "800 15px 'Plus Jakarta Sans', sans-serif";
+    const tw = Math.min(270, Math.max(150, ctx.measureText(txt).width + 28));
+    drawGlassPanel(ctx, bx - tw * 0.5, by - 22, tw, 36, 12, "rgba(15,23,42,0.92)", "rgba(30,41,59,0.95)", "#f87171", 10);
+    ctx.fillStyle = "#fef08a";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(txt, bx, by - 4);
+    ctx.restore();
+  }
+
   function drawOverlay(ctx, leftWorldX, topWorldY, worldW, arenaH, floorY) {
     if (!active) return;
     const { t, winner, loser, type } = active;
-    const midX = (winner.x + loser.x) * 0.5;
+    const midX = (type === "teleport" && t >= 1.6 && t < 5.05)
+      ? (loser.x - winner.facing * 95)
+      : (winner.x + loser.x) * 0.5;
 
     // Dramatic storm blackout over sunlit Melgar street!
-    const dark = t < 6.9 ? Math.min(0.68, t * 0.8) : 0.74;
+    const dark = t < 9.1 ? Math.min(0.68, t * 0.8) : 0.74;
     ctx.save();
-    ctx.fillStyle = type === "whatsapp" && t >= 1.5 && t < 5.1
+    ctx.fillStyle = type === "whatsapp" && t >= 1.6 && t < 6.8
       ? `rgba(26, 18, 5, ${dark * 0.88})`
-      : (t >= 6.9 ? `rgba(54, 4, 10, ${dark})` : `rgba(8, 5, 16, ${dark})`);
+      : (t >= 9.1 ? `rgba(54, 4, 10, ${dark})` : `rgba(8, 5, 16, ${dark})`);
     ctx.fillRect(leftWorldX - 40, topWorldY - 40, worldW + 80, arenaH - topWorldY + 120);
 
     // Impact opening flash (first 140ms!)
@@ -462,18 +551,19 @@
       ctx.fillRect(leftWorldX - 40, topWorldY - 40, worldW + 80, arenaH - topWorldY + 120);
     }
 
-    // ================= ACT 1 (0.0s -> 1.5s): CINEMATIC SPLASH ART / HIGH-IMPACT CUT-IN =================
-    if (t < 1.5) {
+    // ================= ACT 1 (0.0s -> 1.6s): CINEMATIC SPLASH ART / HIGH-IMPACT CUT-IN =================
+    if (t < 1.6) {
       drawWinnerCutIn(ctx, winner, t, midX);
     }
 
-    // ================= ACT 2 (1.5s -> 5.1s): TEXTURED, VOLUMETRIC, ANIMATED FATALITY SET-PIECES =================
-    if (t >= 1.5 && t < 5.1) {
-      const p = Math.min(1, (t - 1.5) / 3.4);
+    // ================= ACT 2 (1.6s -> 6.8s): TEXTURED, VOLUMETRIC, STORY-DRIVEN FATALITY SET-PIECES =================
+    if (t >= 1.6 && t < 6.8) {
+      const p = Math.min(1, (t - 1.6) / 5.0);
       // Ambient volumetric rays & ground dust haze for real cinematic depth
       drawGodRays(ctx, midX, 240, winner.data.color, t, 10, 560, 0.15);
       drawVfx(ctx, "dust", loser.x, floorY - 35, 320 + Math.sin(t * 4) * 20, 0, 0.28);
       drawLoserPanicCard(ctx, winner, loser, t, leftWorldX, worldW);
+      drawVictimDrama(ctx, loser, type, t);
 
       if (type === "whatsapp") {
         // SERGINA — CADENA DE LAS 5:00 A.M. (3D Glass WhatsApp cards + golden spark bursts + divine plasma beam!)
@@ -644,26 +734,68 @@
         ctx.fillText("¡RODILLAZO NUCLEAR!", midX, 174);
         ctx.shadowBlur = 0;
       } else if (type === "teleport") {
-        // NATALY — YA VOY SALIENDO (3D Golden Midnight Clock + Dynamic Sweeping Crimson Blade Arcs!)
+        // NATALY — TARDE COMO SIEMPRE (Rival gets bored waiting 2 hours with ZzZ & cobwebs, then Nataly arrives like a meteor!)
         const V = window.MendozaVFX;
-        const clockX = midX, clockY = 235;
-        drawVfx(ctx, "block", clockX, clockY, 240, t * 1.2, 0.5);
-        drawGlassPanel(ctx, clockX - 92, clockY - 92, 184, 184, 92, "rgba(38,14,32,0.96)", "rgba(12,4,14,0.98)", "#fbbf24", 24);
-        ctx.save();
-        ctx.translate(clockX, clockY);
-        ctx.strokeStyle = "#fde047";
-        ctx.lineWidth = 6;
-        ctx.lineCap = "round";
-        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(t * 6.5 - Math.PI / 2) * 62, Math.sin(t * 6.5 - Math.PI / 2) * 62); ctx.stroke();
-        ctx.strokeStyle = "#f43f5e";
-        ctx.lineWidth = 8;
-        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(t * 1.2 - Math.PI / 2) * 42, Math.sin(t * 1.2 - Math.PI / 2) * 42); ctx.stroke();
-        ctx.restore();
-        if (V && t >= 3.75) {
-          const sp = Math.min(0.99, (t - 3.75) / 0.65);
-          V.drawSweepingSlash(ctx, loser.x, loser.y - 160, 175, -2.5, 0.9, sp, "#f43f5e", "#fef08a", 34);
-          V.drawSweepingSlash(ctx, loser.x, loser.y - 135, 165, 2.5, -0.7, Math.max(0, sp - 0.15), "#ef4444", "#ffffff", 28);
-          V.drawImpactBurst(ctx, loser.x, loser.y - 150, sp, "#f43f5e", 1.5, winner.facing);
+        const clockX = midX, clockY = 236;
+        if (t < 5.05) {
+          // Spinning golden clock + "2 HORAS DESPUÉS..." + Nataly's classic WhatsApp excuse!
+          drawVfx(ctx, "block", clockX, clockY, 175, t * 1.4, 0.42);
+          drawGlassPanel(ctx, clockX - 62, clockY - 62, 124, 124, 62, "rgba(38,14,32,0.96)", "rgba(12,4,14,0.98)", "#fbbf24", 20);
+          ctx.save();
+          ctx.translate(clockX, clockY);
+          ctx.strokeStyle = "#fde047"; ctx.lineWidth = 4.5; ctx.lineCap = "round";
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(t * 10 - Math.PI / 2) * 42, Math.sin(t * 10 - Math.PI / 2) * 42); ctx.stroke();
+          ctx.strokeStyle = "#f43f5e"; ctx.lineWidth = 6;
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(t * 2.1 - Math.PI / 2) * 28, Math.sin(t * 2.1 - Math.PI / 2) * 28); ctx.stroke();
+          ctx.restore();
+
+          // WhatsApp excuse card from Nataly
+          if (t >= 2.0) {
+            drawGlassPanel(ctx, clockX - 210, 312, 420, 52, 12, "rgba(6,78,59,0.95)", "rgba(4,47,46,0.97)", "#34d399", 16);
+            ctx.textAlign = "center";
+            ctx.fillStyle = "#ecfdf5";
+            ctx.font = "800 18px 'Plus Jakarta Sans', sans-serif";
+            ctx.fillText(t < 3.5 ? "💬 Nataly: «Ya voy saliendo, 5 min!»" : "⏳ 2 HORAS DESPUÉS... (Visto ✓✓)", clockX, 344);
+          }
+
+          // Bored opponent animations: floating ZzZ, yawning bubble & cobweb lines!
+          const zOff = (t * 24) % 28;
+          ctx.save();
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#fef08a";
+          ctx.font = "900 21px 'Plus Jakarta Sans', sans-serif";
+          ctx.shadowColor = "rgba(0,0,0,0.95)"; ctx.shadowBlur = 8;
+          ctx.fillText(t < 3.2 ? "🥱 ¿Dónde está Nataly?" : "💤 ZzZ... qué sueño...", loser.x, loser.y - 205 - zOff * 0.35);
+          ctx.shadowBlur = 0;
+          if (t >= 3.2) {
+            // Subtle comic cobweb over bored opponent
+            ctx.strokeStyle = "rgba(226, 232, 240, 0.55)";
+            ctx.lineWidth = 1.6;
+            const wx = loser.x + 28, wy = loser.y - 165;
+            for (let k = 0; k < 5; k++) {
+              const a = -0.9 + k * 0.45;
+              ctx.beginPath(); ctx.moveTo(wx, wy); ctx.lineTo(wx + Math.cos(a) * 46, wy + Math.sin(a) * 46); ctx.stroke();
+            }
+            ctx.beginPath(); ctx.arc(wx, wy, 20, -0.9, 0.9); ctx.stroke();
+            ctx.beginPath(); ctx.arc(wx, wy, 36, -0.9, 0.9); ctx.stroke();
+          }
+          ctx.restore();
+        } else {
+          // METEOR ARRIVAL! Nataly teleports in with crimson blade storm!
+          const sp = Math.min(0.99, (t - 5.05) / 0.85);
+          ctx.save();
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#fef08a";
+          ctx.font = "900 44px 'Cinzel', serif";
+          ctx.shadowColor = "#e11d48"; ctx.shadowBlur = 18;
+          ctx.fillText("¡YA LLEGUÉ! ⚡", midX, 184);
+          ctx.restore();
+          if (V) {
+            V.drawSpeedLines(ctx, worldW, arenaH - topWorldY, loser.x, loser.y - 150, "#f43f5e", 0.45, t);
+            V.drawSweepingSlash(ctx, loser.x, loser.y - 165, 185, -2.5, 0.9, sp, "#f43f5e", "#fef08a", 36);
+            V.drawSweepingSlash(ctx, loser.x, loser.y - 135, 175, 2.5, -0.7, Math.max(0, sp - 0.16), "#ef4444", "#ffffff", 30);
+            V.drawImpactBurst(ctx, loser.x, loser.y - 150, sp, "#f43f5e", 1.75, winner.facing);
+          }
         }
       } else if (type === "books" || type === "calc") {
         // CAMILA (PROFE) 0.0 / DANIA DIAN EMBARGO (3D Glass Board + Explosive Impact Stamp!)
@@ -684,11 +816,11 @@
           ctx.fillStyle = "#fde047";
           ctx.font = "700 18px 'Plus Jakarta Sans', sans-serif";
           ctx.fillText("Alumno: " + loser.data.name + "  ·  Estado: PERDIDO", midX, by + 78);
-          if (t >= 3.1) {
+          if (t >= 4.2) {
             ctx.fillStyle = "#ef4444";
             ctx.font = "900 44px 'Cinzel', serif";
             ctx.fillText("REPROBADO · 0.0", midX, by + 154);
-            if (V && t < 3.95) V.drawImpactBurst(ctx, midX, by + 144, (t - 3.1) / 0.85, "#ef4444", 1.7, 1);
+            if (V && t < 5.1) V.drawImpactBurst(ctx, midX, by + 144, (t - 4.2) / 0.9, "#ef4444", 1.7, 1);
           }
         } else {
           ctx.fillStyle = "#0f172a";
@@ -698,11 +830,11 @@
           ctx.font = "700 17px monospace";
           ctx.fillText("DEUDA: $999,999,999 COP", midX, by + 78);
           ctx.fillText("INTERESES: CHORROCIENTOS MIL%", midX, by + 108);
-          if (t >= 3.3) {
+          if (t >= 4.4) {
             ctx.fillStyle = "#dc2626";
             ctx.font = "900 46px 'Cinzel', serif";
             ctx.fillText("EMBARGADO", midX, by + 168);
-            if (V && t < 4.15) V.drawImpactBurst(ctx, midX, by + 158, (t - 3.3) / 0.85, "#dc2626", 1.7, 1);
+            if (V && t < 5.3) V.drawImpactBurst(ctx, midX, by + 158, (t - 4.4) / 0.9, "#dc2626", 1.7, 1);
           }
         }
       } else if (type === "chorro") {
@@ -756,22 +888,66 @@
       } else if (type === "santiago") {
         // SAMUEL — ASALTO FANTASMA (Rapid Multi-Angle Sweeping Crimson Blade Storm!)
         const V = window.MendozaVFX;
-        for (let i = 0; i < 4; i++) {
-          const st = 2.2 + i * 0.55;
+        for (let i = 0; i < 5; i++) {
+          const st = 2.2 + i * 0.75;
           if (t < st) continue;
-          const sp = Math.min(0.99, (t - st) / 0.55);
+          const sp = Math.min(0.99, (t - st) / 0.65);
           if (V) {
-            V.drawSweepingSlash(ctx, loser.x + (i % 2 ? 20 : -20), floorY - 155 + (i - 1.5) * 26, 170, -2.4 + i * 0.5, 0.9 + i * 0.4, sp, "#ef4444", "#fde047", 30);
+            V.drawSweepingSlash(ctx, loser.x + (i % 2 ? 24 : -24), floorY - 155 + (i - 2) * 22, 175, -2.4 + i * 0.5, 0.9 + i * 0.4, sp, "#10b981", "#fef08a", 30);
           }
         }
         if (V) V.drawGroundDust(ctx, loser.x, floorY - 6, (t * 1.2) % 1, 1.3);
-      } else {
-        // SAMANTHA (SKATES) / CAMILA WAYA (HEARTS) / EMILY (12 UVAS): Dynamic Energy Vortex + Speed Lines!
+      } else if (type === "uvas") {
+        // EMILY — LAS DOCE CAMPANADAS (Midnight Countdown + 12 Glowing Violet Grapes Barrage!)
+        const V = window.MendozaVFX;
+        const count = Math.min(12, Math.max(1, Math.floor((t - 1.6) / 0.38) + 1));
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#e9d5ff";
+        ctx.font = "900 38px 'Cinzel', serif";
+        ctx.shadowColor = "#9333ea"; ctx.shadowBlur = 16;
+        ctx.fillText(`🔔 CAMPANADA ${count} / 12 · ¡FELIZ AÑO!`, midX, 174);
+        for (let i = 0; i < count; i++) {
+          const gp = Math.min(1, ((t - 1.6) - i * 0.32) / 0.55);
+          if (gp < 0) continue;
+          const gx = winner.x + (loser.x - winner.x) * gp;
+          const gy = winner.y - 160 - Math.sin(gp * Math.PI) * 90 + (i % 3 - 1) * 22;
+          const grad = ctx.createRadialGradient(gx - 5, gy - 5, 2, gx, gy, 20);
+          grad.addColorStop(0, "#f5d0fe"); grad.addColorStop(0.5, "#a855f7"); grad.addColorStop(1, "#4c1d95");
+          ctx.fillStyle = grad;
+          ctx.beginPath(); ctx.arc(gx, gy, 18, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+        if (V) V.drawImpactBurst(ctx, loser.x, floorY - 150, (t * 2.4) % 1, "#a855f7", 1.45, winner.facing);
+      } else if (type === "hearts") {
+        // CAMILA «WAYA» — ENCANTO MORTAL (Golden Heart Vortex + Diamond Flash!)
         const V = window.MendozaVFX;
         if (V) {
-          V.drawSpeedLines(ctx, worldW, arenaH - topWorldY, loser.x, floorY - 155, winner.data.color || "#fde047", 0.32, t);
-          V.drawImpactBurst(ctx, loser.x, floorY - 155, (t * 1.8) % 1, winner.data.color || "#fde047", 1.55, winner.facing);
-          V.drawSweepingSlash(ctx, loser.x, floorY - 155, 165, t * 4, t * 4 + 2.8, 0.55, winner.data.color || "#ec4899", "#ffffff", 24);
+          V.drawSpeedLines(ctx, worldW, arenaH - topWorldY, loser.x, floorY - 155, "#fbbf24", 0.34, t);
+          V.drawImpactBurst(ctx, loser.x, floorY - 155, (t * 1.9) % 1, "#fbbf24", 1.6, winner.facing);
+        }
+        ctx.save();
+        ctx.textAlign = "center";
+        for (let i = 0; i < 8; i++) {
+          const a = t * 3.5 + i * (Math.PI / 4);
+          const rad = 170 * (1 - p * 0.55);
+          ctx.font = "900 34px sans-serif";
+          ctx.fillStyle = i % 2 ? "#fde047" : "#fb7185";
+          ctx.fillText("💛", loser.x + Math.cos(a) * rad, floorY - 150 + Math.sin(a) * rad * 0.55);
+        }
+        ctx.fillStyle = "#fde047";
+        ctx.font = "900 38px 'Cinzel', serif";
+        ctx.shadowColor = "#b45309"; ctx.shadowBlur = 14;
+        ctx.fillText("✨ ENCANTO MORTAL · CON CLASE ✨", midX, 174);
+        ctx.restore();
+      } else {
+        // SAMANTHA — TURBO-SLALOM EN PATINES (Neon Pink Speed Passes + Spark Trails!)
+        const V = window.MendozaVFX;
+        if (V) {
+          V.drawSpeedLines(ctx, worldW, arenaH - topWorldY, loser.x, floorY - 155, "#ec4899", 0.38, t);
+          V.drawSweepingSlash(ctx, loser.x, floorY - 155, 175, t * 5, t * 5 + 2.9, 0.55, "#ec4899", "#fde047", 28);
+          V.drawImpactBurst(ctx, loser.x, floorY - 155, (t * 2.1) % 1, "#ec4899", 1.55, winner.facing);
+          V.drawGroundDust(ctx, loser.x, floorY - 6, (t * 1.8) % 1, 1.4);
         }
         drawVfx(ctx, "block", loser.x, floorY - 155, 280 + Math.sin(t * 12) * 22, t * 2.5, 0.72);
         ctx.fillStyle = "#fde047";
@@ -786,54 +962,76 @@
       if (window.MendozaVFX) window.MendozaVFX.drawEmbers(ctx, worldW, arenaH - topWorldY, t, winner.data.color || "#fb923c", 22, 0.65, leftWorldX, topWorldY);
     }
 
-    // ================= ACT 3 (5.1s -> 6.9s): SLOW-MOTION (0.18x) MK11 X-RAY SKELETON FRACTURE =================
-    if (t >= 5.1 && t < 6.9) {
+    // ================= ACT 3 (6.8s -> 9.1s): SLOW-MOTION (0.18x) X-RAY + CINEMATIC DAMAGE DRAMATIZATION =================
+    if (t >= 6.8 && t < 9.1) {
       const V = window.MendozaVFX;
       const viewH = arenaH - topWorldY;
-      const xp = Math.min(1, (t - 5.1) / 1.8);
+      const xp = Math.min(1, (t - 6.8) / 2.3);
       // Crisp white-blue X-Ray flash
       if (xp < 0.14) {
         ctx.fillStyle = `rgba(220, 240, 255, ${(1 - xp / 0.14) * 0.78})`;
         ctx.fillRect(leftWorldX - 40, topWorldY - 40, worldW + 80, viewH + 120);
       }
-      const xSize = 330 + Math.sin(xp * Math.PI) * 34;
+      const xSize = 335 + Math.sin(xp * Math.PI) * 36;
       if (FX.xray.complete && FX.xray.naturalWidth) {
         ctx.save();
         ctx.globalCompositeOperation = "screen";
-        ctx.globalAlpha = Math.min(1, xp * 4) * (1 - Math.max(0, (xp - 0.75) / 0.25));
+        ctx.globalAlpha = Math.min(1, xp * 4) * (1 - Math.max(0, (xp - 0.78) / 0.22));
         ctx.drawImage(FX.xray, loser.x - xSize * 0.5, loser.y - xSize * 0.96, xSize, xSize);
         ctx.restore();
       }
-      // Real branching X-Ray bone fracture web + fractal lightning + RGB chromatic lens split (true viewport coords!)
+      // Real branching X-Ray bone fracture web + fractal lightning + RGB chromatic lens split
       if (V) {
         V.drawXRayFracture(ctx, loser.x, loser.y - 165, xp, "#38bdf8");
         V.drawLightningBolt(ctx, loser.x - 130, loser.y - 245, loser.x + 130, loser.y - 95, { color: "#38bdf8", width: 3.2, displace: 28, seed: Math.floor(t * 20), branches: 2, alpha: 0.72 * (1 - xp * 0.4) });
         V.drawChromaticOverlay(ctx, worldW, viewH, 0.72 * (1 - xp * 0.35), "rgba(15, 23, 42, 0.58)", leftWorldX, topWorldY);
       }
       // Carlos comedic second knee X-Ray crack!
-      if (type === "knee" && t >= 5.95 && FX.xray.complete && FX.xray.naturalWidth) {
-        if (V) V.drawXRayFracture(ctx, winner.x, winner.y - 95, Math.min(1, (t - 5.95) / 0.8), "#fde047");
+      if (type === "knee" && t >= 7.8 && FX.xray.complete && FX.xray.naturalWidth) {
+        if (V) V.drawXRayFracture(ctx, winner.x, winner.y - 95, Math.min(1, (t - 7.8) / 0.8), "#fde047");
         ctx.save();
         ctx.globalCompositeOperation = "screen";
         ctx.globalAlpha = 0.88;
         ctx.drawImage(FX.xray, winner.x - 105, winner.y - 210, 210, 210);
         ctx.restore();
       }
+      // CINEMATIC DAMAGE DRAMATIZATION REPORT CARD (besides skeleton X-Ray!)
+      if (t >= 7.15) {
+        const dp = Math.min(1, (t - 7.15) / 0.25);
+        const diag = DAMAGE_DIAGNOSIS[type] || ["IMPACTO FATAL CRÍTICO", "DAÑO TOTAL 999% · K.O. DEFINITIVO"];
+        const pw = 490, ph = 86;
+        const cx = loser.x;
+        const px = cx - pw * 0.5;
+        const py = Math.max(topWorldY + 95, 196) - (1 - dp) * 18;
+        ctx.save();
+        ctx.globalAlpha = dp;
+        drawGlassPanel(ctx, px, py, pw, ph, 14, "rgba(32, 6, 12, 0.95)", "rgba(12, 4, 8, 0.97)", "#ef4444", 22);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#fca5a5";
+        ctx.font = "900 13px 'Plus Jakarta Sans', sans-serif";
+        ctx.fillText("🩻 DIAGNÓSTICO DE DAÑO · IMPACTO CRÍTICO", cx, py + 23);
+        ctx.fillStyle = "#fde047";
+        ctx.font = "900 21px 'Cinzel', serif";
+        ctx.fillText(diag[0], cx, py + 49);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "700 14px 'Plus Jakarta Sans', sans-serif";
+        ctx.fillText(diag[1], cx, py + 72);
+        ctx.restore();
+      }
     }
 
-    // ================= ACT 4 (6.9s -> 9.0s): DYNAMIC CRIMSON BLADE SLASH + RISING EMBERS + CONCRETE DUST =================
-    if (t >= 6.9) {
+    // ================= ACT 4 (9.1s -> 11.4s): DYNAMIC CRIMSON BLADE SLASH + RISING EMBERS + CONCRETE DUST =================
+    if (t >= 9.1) {
       const V = window.MendozaVFX;
       const viewH = arenaH - topWorldY;
-      const sp = Math.min(0.99, (t - 6.9) / 0.65);
-      const fade = 1 - Math.max(0, (t - 8.2) / 0.8);
+      const sp = Math.min(0.99, (t - 9.1) / 0.65);
+      const fade = 1 - Math.max(0, (t - 10.5) / 0.9);
       if (V) {
-        // Two crisp sweeping crimson-gold energy slashes behind the FATALITY stamp (ZERO blurry JPGs!)
         if (sp < 0.98) {
           V.drawSweepingSlash(ctx, midX, 345, 285, -2.35, 0.75, sp, "#dc2626", "#fef08a", 42);
           V.drawSweepingSlash(ctx, midX, 355, 255, 2.55, -0.55, Math.max(0, sp - 0.14), "#991b1b", "#fca5a5", 30);
         }
-        V.drawGroundDust(ctx, loser.x, floorY - 6, Math.min(1, (t - 6.9) / 1.1), 1.55);
+        V.drawGroundDust(ctx, loser.x, floorY - 6, Math.min(1, (t - 9.1) / 1.1), 1.55);
         V.drawEmbers(ctx, worldW, viewH, t, "#ef4444", 34, 0.85 * fade, leftWorldX, topWorldY);
         V.drawChromaticOverlay(ctx, worldW, viewH, 0.65 * fade, "rgba(69, 10, 10, 0.62)", leftWorldX, topWorldY);
       }
@@ -845,7 +1043,7 @@
   function isActive() { return !!active; }
   function getTimeScale() {
     if (!active) return 1;
-    return (active.t >= 5.1 && active.t < 6.9) ? 0.18 : 1;
+    return (active.t >= 6.8 && active.t < 9.1) ? 0.18 : 1;
   }
 
   window.MendozaFatalities = { start, stop, update, drawOverlay, getCameraOverride, isActive, getTimeScale, FX };

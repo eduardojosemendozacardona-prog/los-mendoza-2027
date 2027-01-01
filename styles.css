@@ -647,10 +647,10 @@ body.fighting #app {
 }
 .pad-right {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 5px;
-  flex: 1.25;
-  max-width: 248px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  flex: 1.45;
+  max-width: 268px;
 }
 .pad-btn {
   height: 48px;
@@ -658,14 +658,14 @@ body.fighting #app {
   border: 1.5px solid rgba(255, 255, 255, 0.18);
   background: rgba(24, 18, 28, 0.92);
   color: #fff;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 800;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   line-height: 1;
   cursor: pointer;
   touch-action: none;
 }
-.pad-btn span { font-size: 8.5px; margin-top: 2px; font-weight: 800; letter-spacing: 0.3px; }
+.pad-btn span { font-size: 8px; margin-top: 2px; font-weight: 800; letter-spacing: 0.2px; }
 .pad-btn:active, .pad-btn.pressed { transform: scale(0.94); background: rgba(255,255,255,0.22); }
 .pad-jump { border-color: rgba(56, 189, 248, 0.55); background: rgba(14, 116, 144, 0.25); }
 .pad-crouch { border-color: rgba(249, 115, 22, 0.6); background: rgba(154, 52, 18, 0.28); }
@@ -674,7 +674,9 @@ body.fighting #app {
 .pad-kick { border-color: rgba(239, 68, 68, 0.65); background: rgba(153, 27, 27, 0.35); }
 .pad-uppercut { border-color: rgba(249, 115, 22, 0.8); background: rgba(194, 65, 12, 0.38); }
 .pad-sweep { border-color: rgba(168, 85, 247, 0.72); background: rgba(107, 33, 168, 0.34); }
+.pad-special { border-color: rgba(56, 189, 248, 0.85); background: rgba(14, 116, 144, 0.38); }
 .pad-super {
+  grid-column: span 2;
   border-color: rgba(255, 255, 255, 0.2);
   background: rgba(255, 255, 255, 0.06);
   opacity: 0.48;
