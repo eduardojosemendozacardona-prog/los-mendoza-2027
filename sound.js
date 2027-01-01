@@ -28,8 +28,24 @@
     voice_sabroso:    "assets/audio/voice_sabroso.mp3",
     voice_hurt_m:     "assets/audio/voice_hurt_m.mp3",
     voice_hurt_f:     "assets/audio/voice_hurt_f.mp3",
+    voice_hurt_m_2: "assets/audio/voice_hurt_m_2.mp3",
+    voice_hurt_m_3: "assets/audio/voice_hurt_m_3.mp3",
+    voice_hurt_f_2: "assets/audio/voice_hurt_f_2.mp3",
+    voice_hurt_f_3: "assets/audio/voice_hurt_f_3.mp3",
+    sfx_whoosh_light: "assets/audio/sfx_whoosh_light.mp3",
+    sfx_whoosh_heavy: "assets/audio/sfx_whoosh_heavy.mp3",
+    sfx_jump: "assets/audio/sfx_jump.mp3",
+    sfx_land: "assets/audio/sfx_land.mp3",
+    sfx_select: "assets/audio/sfx_select.mp3",
+    sfx_super_ready: "assets/audio/sfx_super_ready.mp3",
     voice_ko_m:       "assets/audio/voice_ko_m.mp3",
+    voice_ko_m_2:     "assets/audio/voice_ko_m_2.mp3",
     voice_ko_f:       "assets/audio/voice_ko_f.mp3",
+    voice_ko_f_2:     "assets/audio/voice_ko_f_2.mp3",
+    sfx_heal:         "assets/audio/sfx_heal.mp3",
+    sfx_wa_ping:      "assets/audio/sfx_wa_ping.mp3",
+    sfx_laser:        "assets/audio/sfx_laser.mp3",
+    sfx_electric:     "assets/audio/sfx_electric.mp3",
     sfx_punch_1:      "assets/audio/sfx_punch_1.mp3",
     sfx_punch_2:      "assets/audio/sfx_punch_2.mp3",
     sfx_punch_3:      "assets/audio/sfx_punch_3.mp3",
@@ -467,21 +483,24 @@
     stopMusic,
 
     // UI
-    select() { tone({ freq: jitter(520, 0.03), freqEnd: 780, dur: 0.055, type: "triangle", vol: 0.12, lpFreq: 2600 }); },
+    select() { if (playSample("sfx_select", { vol: 0.5 })) return; tone({ freq: jitter(520, 0.03), freqEnd: 780, dur: 0.055, type: "triangle", vol: 0.12, lpFreq: 2600 }); },
     confirm() {
       playSample("sfx_gong", { vol: 0.55, rate: 1.15 });
     },
 
     // Movement
     jump() {
+      if (playSample("sfx_jump", { vol: 0.5, rate: jitter(1, 0.08) })) return;
       filteredNoise({ dur: 0.11, vol: 0.13, filterType: "bandpass", freq: 360, freqEnd: 1450, q: 1.8 });
       tone({ freq: jitter(170), freqEnd: 390, dur: 0.12, type: "triangle", vol: 0.11 });
     },
     land() {
+      if (playSample("sfx_land", { vol: 0.6, rate: jitter(1, 0.08) })) return;
       tone({ freq: jitter(96), freqEnd: 42, dur: 0.085, type: "sine", vol: 0.2 });
       filteredNoise({ dur: 0.06, vol: 0.11, filterType: "lowpass", freq: 520, freqEnd: 180 });
     },
     whoosh(isHeavy = false) {
+      if (playSample(isHeavy ? "sfx_whoosh_heavy" : "sfx_whoosh_light", { vol: isHeavy ? 0.7 : 0.55, rate: jitter(1, 0.1) })) return;
       filteredNoise({ dur: isHeavy ? 0.16 : 0.1, vol: isHeavy ? 0.22 : 0.15, filterType: "bandpass", freq: jitter(isHeavy ? 420 : 620), freqEnd: jitter(isHeavy ? 2400 : 1950), q: isHeavy ? 2.4 : 1.9, wet: 0.1 });
     },
 
@@ -515,10 +534,19 @@
       playSample("sfx_crowd_cheer", { vol, rate: jitter(1.0, 0.06), delay });
     },
     pain(gender = "m") {
-      playSample(gender === "f" ? "voice_hurt_f" : "voice_hurt_m", { vol: 0.84, rate: jitter(1.0, 0.09) });
+      const now = performance.now();
+      if (now - (this._lastPain || 0) < 350) return;
+      this._lastPain = now;
+      const base = gender === "f" ? "voice_hurt_f" : "voice_hurt_m";
+      const opts = [base, base + "_2", base + "_3"].filter((k) => k !== this._lastPainKey);
+      const k = opts[Math.floor(Math.random() * opts.length)];
+      this._lastPainKey = k;
+      playSample(k, { vol: 0.84, rate: jitter(1.0, 0.05) });
     },
     koScream(gender = "m") {
-      playSample(gender === "f" ? "voice_ko_f" : "voice_ko_m", { vol: 0.96, rate: jitter(1.0, 0.04) });
+      const base = gender === "f" ? "voice_ko_f" : "voice_ko_m";
+      const k = Math.random() < 0.5 ? base : (base + "_2");
+      playSample(k, { vol: 0.96, rate: jitter(1.0, 0.04) });
     },
     block() {
       if (!playSample("sfx_block", { vol: 0.9, rate: jitter(1.0, 0.07) })) {
@@ -526,7 +554,7 @@
       }
     },
     toasty() {
-      playSample("voice_sabroso", { vol: 0.96, rate: 1.0 });
+      playSample("voice_sabroso", { vol: 0.96, rate: 1.0, isVoice: true });
     },
     firstHit() {
       playSample("voice_first_hit", { vol: 0.94, isVoice: true });
@@ -541,6 +569,7 @@
 
     // Super & Status
     superReady() {
+      if (playSample("sfx_super_ready", { vol: 0.7 })) return;
       [330, 440, 659.2].forEach((f, idx) => tone({ freq: f, dur: 0.16, type: "triangle", vol: 0.14, delay: idx * 0.055, wet: 0.28 }));
     },
     superCast() {
@@ -553,11 +582,13 @@
       this.crowdCheer(0.58, 0.14);
     },
     heal() {
+      if (playSample("sfx_heal", { vol: 0.78 })) return;
       [523.2, 659.2, 783.9, 1046.5].forEach((f, idx) => tone({ freq: f, dur: 0.22, type: "sine", vol: 0.14, delay: idx * 0.06, wet: 0.38 }));
     },
 
     // Act 2 Fatality Specialized Cues
     waPing() {
+      if (playSample("sfx_wa_ping", { vol: 0.78 })) return;
       tone({ freq: 880, dur: 0.08, type: "sine", vol: 0.24, attack: 0.002, wet: 0.2 });
       tone({ freq: 1318.5, dur: 0.14, type: "sine", vol: 0.26, delay: 0.075, wet: 0.25 });
     },
@@ -576,10 +607,12 @@
       }
     },
     laserBlast() {
+      if (playSample("sfx_laser", { vol: 0.92, rate: jitter(1.0, 0.05) })) return;
       tone({ freq: 920, freqEnd: 110, dur: 0.45, type: "sawtooth", vol: 0.26, drive: 0.6, lpFreq: 3200, lpFreqEnd: 360, lpQ: 4, wet: 0.32 });
       playSample("sfx_thunder", { vol: 0.6, rate: 1.2 });
     },
     electricZap() {
+      if (playSample("sfx_electric", { vol: 0.86, rate: jitter(1.0, 0.08) })) return;
       for (let i = 0; i < 4; i++) {
         tone({ freq: jitter(680 + i * 240), freqEnd: 190, dur: 0.065, type: "sawtooth", vol: 0.18, delay: i * 0.055, lpFreq: 2600, drive: 0.55 });
         filteredNoise({ dur: 0.05, vol: 0.2, filterType: "bandpass", freq: jitter(3400), q: 4.5, delay: i * 0.055, wet: 0.18 });

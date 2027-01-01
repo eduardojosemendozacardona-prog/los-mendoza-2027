@@ -369,8 +369,8 @@
 
   // Input states
   const keys = {};
-  const touchState = { left: false, right: false, jump: false, crouch: false, block: false, punch: false, kick: false, super: false };
-  const touchConsumed = { jump: false, punch: false, kick: false, super: false };
+  const touchState = { left: false, right: false, jump: false, crouch: false, block: false, punch: false, kick: false, uppercut: false, sweep: false, super: false };
+  const touchConsumed = { jump: false, punch: false, kick: false, uppercut: false, sweep: false, super: false };
 
   function resetInputs() {
     Object.keys(keys).forEach((k) => { keys[k] = false; });
@@ -429,8 +429,13 @@
       combo: 0,
       comboDmg: 0,
       comboTimer: 0,
+      chain: 0,
+      blockStun: 0,
+      bufAct: null,
+      bufTimer: 0,
       aiTimer: 0.25,
-      aiIntent: "approach"
+      aiIntent: "approach",
+      aiChain: null
     };
   }
 
@@ -691,18 +696,25 @@
       return;
     }
 
-    // Authentic MK Sweep beats standing Block (must jump over it!)
-    const blocked = defender.state === "block" && !isSweep;
+    // Authentic MK High/Low/Overhead block:
+    // Standing block stops standing/aerial (not sweep); crouch_block stops standing/sweep (not aerial overhead).
+    const facingAttacker = (attacker.x - defender.x) * defender.facing >= -14;
+    const isAerial = attacker.y < FLOOR_Y - 28;
+    const blocked = facingAttacker && (
+      (defender.state === "block" && !isSweep) ||
+      (defender.state === "crouch_block" && !isAerial)
+    );
     const blockMult = isSuper ? 0.38 : 0.22;
-    const dmg = Math.max(2, Math.round(rawDamage * attacker.data.power * (blocked ? blockMult : 1)));
+    const scale = isSuper ? 1 : Math.max(0.45, 1 - 0.09 * (attacker.combo || 0));
+    const dmg = Math.max(2, Math.round(rawDamage * attacker.data.power * scale * (blocked ? blockMult : 1)));
 
     const prevAttSuper = attacker.superMeter;
     const prevDefSuper = defender.superMeter;
     defender.hp = Math.max(0, defender.hp - dmg);
     if (!isSuper) {
-      attacker.superMeter = Math.min(100, attacker.superMeter + (isHeavy ? 18 : 12));
+      attacker.superMeter = Math.min(100, attacker.superMeter + (blocked ? 4 : (isHeavy ? 18 : 12)));
     }
-    defender.superMeter = Math.min(100, defender.superMeter + 10);
+    defender.superMeter = Math.min(100, defender.superMeter + (blocked ? 4 : 10));
     if ((prevAttSuper < 100 && attacker.superMeter >= 100) || (prevDefSuper < 100 && defender.superMeter >= 100)) {
       if (SFX.superReady) SFX.superReady();
     }
@@ -712,12 +724,13 @@
 
     if (blocked) {
       SFX.block();
+      defender.blockStun = isSuper ? 0.24 : (isHeavy ? 0.20 : 0.16);
       defender.vx = attacker.facing * knockX * (isSuper ? 0.55 : 0.4);
       attacker.vx = -attacker.facing * 90; // pushback: el atacante rebota al ser bloqueado
       hitStop = Math.max(hitStop, 0.05);
       spawnParticles(defender.x - defender.facing * 28, hitY, "#93c5fd", 10, 240, -attacker.facing);
       spawnBurst(defender.x - defender.facing * 24, hitY, "#38bdf8", 36);
-      addFloater(defender.x, defender.y - 220, isSuper ? "¡BLOQUEO SÚPER! 🛡️" : "¡BLOQUEO! 🛡️", "#93c5fd", 26);
+      addFloater(defender.x, defender.y - 220, isSuper ? "¡BLOQUEO SÚPER! 🛡️" : (isSweep ? "¡BARRIDA BLOQUEADA! 🛡️" : "¡BLOQUEO! 🛡️"), "#93c5fd", 26);
     } else {
       if (isUppercut) SFX.uppercut();
       else if (isSuper && SFX.superHit) SFX.superHit();
@@ -737,7 +750,7 @@
       } else {
         defender.state = "hurt";
         // Generous MK hitstun so Punch -> Punch -> Kick / Uppercut combos truly link!
-        defender.stateTimer = isUppercut ? 0.64 : (isHeavy ? 0.48 : 0.36);
+        defender.stateTimer = isUppercut ? 0.64 : (isHeavy ? 0.48 : 0.29);
         defender.vx = attacker.facing * knockX;
         defender.vy = knockY;
       }
@@ -974,7 +987,7 @@
       f.stateTimer = 0.42;
       f.cooldown = 0.46;
       f.atkRange = 160;
-      f.atkDamage = 17;
+      f.atkDamage = 19;
     } else if (kind === "sweep") {
       f.stateTimer = 0.36;
       f.cooldown = 0.42;
@@ -1004,11 +1017,15 @@
       jump: false,
       punch: false,
       kick: false,
+      uppercut: false,
+      sweep: false,
       super: false
     };
     if (keys["KeyW"] || (touchState.jump && !touchConsumed.jump)) { inp.jump = true; touchConsumed.jump = true; }
     if (keys["KeyF"] || (touchState.punch && !touchConsumed.punch)) { inp.punch = true; touchConsumed.punch = true; }
     if (keys["KeyG"] || (touchState.kick && !touchConsumed.kick)) { inp.kick = true; touchConsumed.kick = true; }
+    if (touchState.uppercut && !touchConsumed.uppercut) { inp.uppercut = true; touchConsumed.uppercut = true; }
+    if (touchState.sweep && !touchConsumed.sweep) { inp.sweep = true; touchConsumed.sweep = true; }
     if (keys["KeyH"] || (touchState.super && !touchConsumed.super)) { inp.super = true; touchConsumed.super = true; }
     keys["KeyW"] = false;
     keys["KeyF"] = false;
@@ -1027,6 +1044,8 @@
         jump: !!keys["ArrowUp"],
         punch: !!keys["KeyK"],
         kick: !!keys["KeyL"],
+        uppercut: false,
+        sweep: false,
         super: !!(keys["Enter"] || keys["Semicolon"])
       };
       keys["ArrowUp"] = false;
@@ -1039,7 +1058,7 @@
 
     const d = cpuDiff.value;
     const agg = d === "hard" ? 0.84 : d === "easy" ? 0.36 : 0.62;
-    const inp = { left: false, right: false, crouch: false, block: false, jump: false, punch: false, kick: false, super: false };
+    const inp = { left: false, right: false, crouch: false, block: false, jump: false, punch: false, kick: false, uppercut: false, sweep: false, super: false };
 
     if (phase === "finish_him" && finishWinner === f2) {
       if (Math.abs(f1.x - f2.x) > 155) {
@@ -1052,19 +1071,42 @@
 
     const dist = f1.x - f2.x;
     const absD = Math.abs(dist);
+
+    // Execute queued CPU combo follow-up during hit-cancel window
+    if (f2.aiChain && f2.state === "punch" && f2.atkHitDone && f2.stateTimer < 0.15 && f2.stateTimer > 0) {
+      if (f2.aiChain === "uppercut") inp.uppercut = true;
+      else if (f2.aiChain === "kick") inp.kick = true;
+      else if (f2.aiChain === "sweep") inp.sweep = true;
+      f2.aiChain = null;
+      return inp;
+    }
+
     f2.aiTimer -= dt;
     if (f2.aiTimer <= 0) {
-      f2.aiTimer = (d === "hard" ? 0.14 : d === "easy" ? 0.42 : 0.24) + Math.random() * 0.18;
-      if (f2.superMeter >= 100 && Math.random() < agg) {
+      f2.aiTimer = (d === "hard" ? 0.14 : d === "easy" ? 0.44 : 0.24) + Math.random() * (d === "easy" ? 0.24 : 0.16);
+      const st = f2.data.superType || "projectile";
+      const superInRange = st === "heal" || st === "lightning" || st === "laser" || st === "projectile" || st === "dash" || absD < 220;
+      if (f2.superMeter >= 100 && superInRange && Math.random() < agg) {
         f2.aiIntent = "super";
-      } else if (absD > 165) {
-        f2.aiIntent = Math.random() < 0.8 ? "approach" : "jump_in";
+      } else if (absD > 170) {
+        const rFar = Math.random();
+        f2.aiIntent = rFar < 0.72 ? "approach" : (rFar < 0.9 ? "jump_in" : "idle");
       } else {
         const r = Math.random();
-        if (f1.state === "punch" || f1.state === "kick" || f1.state === "uppercut") {
-          f2.aiIntent = r < (d === "hard" ? 0.56 : 0.26) ? "block" : "sweep";
+        if (f1.state === "sweep") {
+          const defR = d === "hard" ? 0.8 : d === "easy" ? 0.22 : 0.5;
+          f2.aiIntent = r < defR * 0.55 ? "crouch_block" : (r < defR ? "jump_in" : "retreat");
+        } else if (f1.y < FLOOR_Y - 40 && absD < 170 && r < (d === "hard" ? 0.72 : d === "easy" ? 0.15 : 0.42)) {
+          f2.aiIntent = "uppercut";
+        } else if (f1.state === "punch" || f1.state === "kick" || f1.state === "uppercut") {
+          const bl = d === "hard" ? 0.62 : d === "easy" ? 0.24 : 0.44;
+          f2.aiIntent = r < bl ? "block" : (r < bl + (d === "easy" ? 0.55 : 0.2) ? "retreat" : "sweep");
+        } else if (d === "easy" && r > 0.65) {
+          f2.aiIntent = "idle";
         } else if (r < agg * 0.38) {
           f2.aiIntent = "punch";
+          if (d === "hard" && Math.random() < 0.65) f2.aiChain = Math.random() < 0.5 ? "uppercut" : "kick";
+          else if (d === "normal" && Math.random() < 0.3) f2.aiChain = "kick";
         } else if (r < agg * 0.66) {
           f2.aiIntent = "kick";
         } else if (r < agg * 0.84) {
@@ -1088,6 +1130,9 @@
       f2.aiIntent = "approach";
     } else if (f2.aiIntent === "block") {
       inp.block = true;
+    } else if (f2.aiIntent === "crouch_block") {
+      inp.block = true;
+      inp.crouch = true;
     } else if (f2.aiIntent === "punch") {
       inp.punch = true;
       f2.aiIntent = "approach";
@@ -1095,12 +1140,10 @@
       inp.kick = true;
       f2.aiIntent = "approach";
     } else if (f2.aiIntent === "sweep") {
-      inp.crouch = true;
-      inp.kick = true;
+      inp.sweep = true;
       f2.aiIntent = "approach";
     } else if (f2.aiIntent === "uppercut") {
-      inp.crouch = true;
-      inp.punch = true;
+      inp.uppercut = true;
       f2.aiIntent = "approach";
     } else if (f2.aiIntent === "super") {
       inp.super = true;
@@ -1111,6 +1154,11 @@
 
   function updateFighter(f, opp, inp, dt) {
     if (f.cooldown > 0) f.cooldown -= dt;
+    if (f.blockStun > 0) f.blockStun -= dt;
+    if (f.bufTimer > 0) {
+      f.bufTimer -= dt;
+      if (f.bufTimer <= 0) f.bufAct = null;
+    }
     if (f.comboTimer > 0) {
       f.comboTimer -= dt;
       if (f.comboTimer <= 0) {
@@ -1119,7 +1167,16 @@
       }
     }
 
-    if (f.state === "idle" || f.state === "walk" || f.state === "block" || f.state === "crouch") {
+    // Record fresh offensive input into a 0.13s input buffer so combos feel crisp on PC & mobile
+    const reqUpper = inp.uppercut || (inp.crouch && inp.punch);
+    const reqSweep = inp.sweep || (inp.crouch && inp.kick);
+    if (inp.super) { f.bufAct = "super"; f.bufTimer = 0.14; }
+    else if (reqUpper) { f.bufAct = "uppercut"; f.bufTimer = 0.13; }
+    else if (reqSweep) { f.bufAct = "sweep"; f.bufTimer = 0.13; }
+    else if (inp.kick) { f.bufAct = "kick"; f.bufTimer = 0.13; }
+    else if (inp.punch) { f.bufAct = "punch"; f.bufTimer = 0.13; }
+
+    if (f.state === "idle" || f.state === "walk" || f.state === "block" || f.state === "crouch_block" || f.state === "crouch") {
       f.facing = opp.x >= f.x ? 1 : -1;
     }
 
@@ -1143,7 +1200,11 @@
     const canAct = (phase === "fight" || (phase === "finish_him" && f === finishWinner)) && f.state !== "hurt" && f.state !== "knockdown" && f.state !== "ko" && f.state !== "dizzy";
 
     if (canAct) {
-      if (["punch", "kick", "uppercut", "sweep", "super"].includes(f.state)) {
+      if (f.blockStun > 0) {
+        // Locked in blockstun until pressure ends (can't frame-0 counterattack!)
+        f.vx *= Math.pow(0.06, dt);
+        f.state = (inp.crouch || f.state === "crouch_block") ? "crouch_block" : "block";
+      } else if (["punch", "kick", "uppercut", "sweep", "super"].includes(f.state)) {
         f.stateTimer -= dt;
         if (f.state !== "super" && f.y >= FLOOR_Y - 1) {
           f.vx *= Math.pow(0.012, dt);
@@ -1170,35 +1231,49 @@
           }
         }
 
-        // TRUE MK HIT-CANCEL WINDOW: Chain Punch -> Kick / Uppercut / Sweep / Super cleanly!
+        // TRUE MK HIT-CANCEL WINDOW: Chain Punch -> Kick / Uppercut / Sweep / Super cleanly (with input buffer)!
         if (f.state !== "super" && f.atkHitDone && f.stateTimer < 0.16 && f.stateTimer > 0) {
-          if (inp.super && f.superMeter >= 100) {
+          const act = f.bufAct;
+          if (act === "super" && f.superMeter >= 100) {
+            f.bufAct = null; f.bufTimer = 0;
             castSuper(f, opp);
-          } else if (inp.crouch && inp.punch && f.y >= FLOOR_Y - 1) {
+          } else if (act === "uppercut" && (f.state === "punch" || f.state === "kick") && f.y >= FLOOR_Y - 1) {
+            f.bufAct = null; f.bufTimer = 0;
             startAttack(f, "uppercut", true);
-          } else if (inp.crouch && inp.kick && f.y >= FLOOR_Y - 1) {
+          } else if (act === "sweep" && (f.state === "punch" || f.state === "kick") && f.y >= FLOOR_Y - 1) {
+            f.bufAct = null; f.bufTimer = 0;
             startAttack(f, "sweep", true);
-          } else if (inp.kick && f.state === "punch") {
+          } else if (act === "kick" && f.state === "punch") {
+            f.bufAct = null; f.bufTimer = 0;
             startAttack(f, "kick", true);
-          } else if (inp.punch && f.state === "punch") {
+          } else if (act === "punch" && f.state === "punch" && (f.chain || 0) < 2) {
+            f.bufAct = null; f.bufTimer = 0;
+            f.chain = (f.chain || 0) + 1;
             startAttack(f, "punch", true);
           }
         }
 
         if (f.stateTimer <= 0) f.state = "idle";
       } else {
-        if (inp.super && (f.superMeter >= 100 || (phase === "finish_him" && f === finishWinner))) {
+        const act = f.bufAct;
+        if (act === "super" && (f.superMeter >= 100 || (phase === "finish_him" && f === finishWinner))) {
+          f.bufAct = null; f.bufTimer = 0;
           castSuper(f, opp);
-        } else if (inp.crouch && inp.punch && f.y >= FLOOR_Y - 1) {
+        } else if (act === "uppercut" && f.y >= FLOOR_Y - 1 && f.cooldown <= 0) {
+          f.bufAct = null; f.bufTimer = 0;
           startAttack(f, "uppercut");
-        } else if (inp.crouch && inp.kick && f.y >= FLOOR_Y - 1) {
+        } else if (act === "sweep" && f.y >= FLOOR_Y - 1 && f.cooldown <= 0) {
+          f.bufAct = null; f.bufTimer = 0;
           startAttack(f, "sweep");
-        } else if (inp.kick) {
+        } else if (act === "kick" && f.cooldown <= 0) {
+          f.bufAct = null; f.bufTimer = 0;
           startAttack(f, "kick");
-        } else if (inp.punch) {
+        } else if (act === "punch" && f.cooldown <= 0) {
+          f.bufAct = null; f.bufTimer = 0;
+          f.chain = 0;
           startAttack(f, "punch");
         } else if (inp.block && f.y >= FLOOR_Y - 1) {
-          f.state = "block";
+          f.state = inp.crouch ? "crouch_block" : "block";
           f.vx *= 0.6;
         } else if (inp.crouch && f.y >= FLOOR_Y - 1) {
           f.state = "crouch";
@@ -1470,7 +1545,7 @@
     if (f.state === "punch") return 2;
     if (f.state === "kick" || f.state === "sweep") return 3;
     if (f.state === "uppercut" || f.state === "super") return 4;
-    if (f.state === "block" || f.state === "hurt" || f.state === "dizzy") return 5;
+    if (f.state === "block" || f.state === "crouch_block" || f.state === "hurt" || f.state === "dizzy") return 5;
     if (f.state === "walk") return Math.floor(elapsed * 9) % 2 === 0 ? 1 : 0;
     if (f.state === "jump") return 3;
     return 0;
@@ -1512,7 +1587,7 @@
     if (f.state === "idle") {
       offY = Math.sin(elapsed * 7 + f.side) * 3;
       scaleY = 1 + Math.sin(elapsed * 7 + f.side) * 0.012;
-    } else if (f.state === "crouch") {
+    } else if (f.state === "crouch" || f.state === "crouch_block") {
       scaleY = 0.76; scaleX = 1.08;
     } else if (f.state === "sweep") {
       scaleY = 0.78; rot = 0.14;
@@ -1581,19 +1656,20 @@
     }
 
     // AAA Additive Block Shield VFX texture!
-    if (f.state === "block") {
+    if (f.state === "block" || f.state === "crouch_block") {
+      const shieldY = f.state === "crouch_block" ? -120 : -155;
       if (vfxImgs.block && vfxImgs.block.complete && vfxImgs.block.naturalWidth) {
         ctx.save();
         ctx.globalCompositeOperation = "screen";
         ctx.globalAlpha = 0.88;
         const bsz = 165 * hScale;
-        ctx.drawImage(vfxImgs.block, 36 * hScale - bsz * 0.5, -155 * hScale - bsz * 0.5, bsz, bsz);
+        ctx.drawImage(vfxImgs.block, 36 * hScale - bsz * 0.5, shieldY * hScale - bsz * 0.5, bsz, bsz);
         ctx.restore();
       } else {
-        ctx.strokeStyle = "#38bdf8";
+        ctx.strokeStyle = f.state === "crouch_block" ? "#60a5fa" : "#38bdf8";
         ctx.lineWidth = 6;
         ctx.beginPath();
-        ctx.arc(46 * hScale, -135 * hScale, 58 * hScale, -1.1, 1.1);
+        ctx.arc(46 * hScale, (shieldY + 20) * hScale, 58 * hScale, -1.1, 1.1);
         ctx.stroke();
       }
     }
@@ -1911,7 +1987,7 @@
   const SINGLE_PRESS_KEYS = new Set(["KeyW", "KeyF", "KeyG", "KeyH", "ArrowUp", "KeyK", "KeyL", "Enter", "Semicolon"]);
   window.addEventListener("keydown", (e) => {
     SFX.unlock();
-    if (running && ["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+    if (running && ["Space", "Enter", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
       e.preventDefault();
     }
     if (e.repeat && SINGLE_PRESS_KEYS.has(e.code)) return;
