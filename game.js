@@ -129,6 +129,7 @@
   }
 
   const customSpriteImgs = {};
+  const customSpriteExtImgs = {};
   const fatalityArtImgs = {};
   const vfxImgs = {};
   window.MENDOZA_FATALITY_ARTS = fatalityArtImgs;
@@ -166,7 +167,7 @@
     spriteSheets[key] = img;
   });
 
-  // Preload all 15 real family faces, custom full-body sprites & cinematic Fatality splash art!
+  // Preload all 15 real family faces, custom full-body sprites (8 or 16 frames) & cinematic Fatality splash art!
   FIGHTERS.forEach((f) => {
     f.hasRealPhoto = true;
     const fImg = new Image();
@@ -182,6 +183,11 @@
       const sImg = new Image();
       sImg.src = f.customSprite;
       customSpriteImgs[f.id] = sImg;
+    }
+    if (f.customSpriteExt) {
+      const eImg = new Image();
+      eImg.src = f.customSpriteExt;
+      customSpriteExtImgs[f.id] = eImg;
     }
     if (f.fatalityArt) {
       const aImg = new Image();
@@ -1660,15 +1666,28 @@
     updateHud();
   }
 
-  function getPoseFrame(f) {
+  // Supports both classic 8-frame strips (0..7) and extended 16-frame strips (8:walk2, 9:crouch, 10:sweep, 11:jump, 12:hurt, 13:dizzy, 14:super, 15:taunt)
+  function getPoseFrame(f, hasExt = false) {
     if (f.state === "ko" || f.state === "knockdown") return 6;
     if (f.state === "win") return 7;
     if (f.state === "punch") return 2;
-    if (f.state === "kick" || f.state === "sweep") return 3;
-    if (f.state === "uppercut" || f.state === "super") return 4;
-    if (f.state === "block" || f.state === "crouch_block" || f.state === "hurt" || f.state === "dizzy") return 5;
-    if (f.state === "walk") return Math.floor(elapsed * 9) % 2 === 0 ? 1 : 0;
-    if (f.state === "jump") return 3;
+    if (f.state === "kick") return 3;
+    if (f.state === "sweep") return hasExt ? 10 : 3;
+    if (f.state === "uppercut") return 4;
+    if (f.state === "super") return hasExt ? 14 : 4;
+    if (f.state === "crouch" || f.state === "crouch_block") return hasExt ? 9 : (f.state === "crouch_block" ? 5 : 0);
+    if (f.state === "block") return 5;
+    if (f.state === "hurt") return hasExt ? 12 : 5;
+    if (f.state === "dizzy") return hasExt ? 13 : 5;
+    if (f.state === "taunt") return hasExt ? 15 : 7;
+    if (f.state === "walk") {
+      if (hasExt) {
+        const cycle = [0, 1, 0, 8];
+        return cycle[Math.floor(elapsed * 10) % 4];
+      }
+      return Math.floor(elapsed * 9) % 2 === 0 ? 1 : 0;
+    }
+    if (f.state === "jump") return hasExt ? 11 : 3;
     return 0;
   }
 
@@ -1676,8 +1695,12 @@
     const sheet = getFighterSprite(f.data);
     const hasCustom = !!(f.data.customSprite && customSpriteImgs[f.data.id] && customSpriteImgs[f.data.id].complete && customSpriteImgs[f.data.id].naturalWidth);
     const cellSz = hasCustom ? 320 : SPRITE_CELL;
+    const extSheet = customSpriteExtImgs[f.data.id];
+    const hasExtSheet = !!(extSheet && extSheet.complete && extSheet.naturalWidth >= cellSz * 8);
+    const hasUnified16 = !!(hasCustom && sheet && sheet.naturalWidth >= cellSz * 16);
+    const hasExt = hasExtSheet || hasUnified16;
     const faceImg = faceImgs[f.data.id];
-    const frame = getPoseFrame(f);
+    const frame = getPoseFrame(f, hasExt);
     const hScale = f.data.heightScale || 0.92;
     const sz = (hasCustom ? 344 : FIGHTER_DRAW_SIZE) * hScale;
     const isDown = f.state === "ko" || f.state === "knockdown";
@@ -1708,13 +1731,13 @@
     if (f.state === "idle") {
       offY = Math.sin(elapsed * 7 + f.side) * 3;
       scaleY = 1 + Math.sin(elapsed * 7 + f.side) * 0.012;
-    } else if (f.state === "crouch" || f.state === "crouch_block") {
+    } else if ((f.state === "crouch" || f.state === "crouch_block") && !hasExt) {
       scaleY = 0.76; scaleX = 1.08;
-    } else if (f.state === "sweep") {
+    } else if (f.state === "sweep" && !hasExt) {
       scaleY = 0.78; rot = 0.14;
     } else if (f.state === "dizzy") {
-      rot = Math.sin(elapsed * 8) * 0.12;
-    } else if (f.state === "hurt") {
+      rot = Math.sin(elapsed * 8) * (hasExt ? 0.06 : 0.12);
+    } else if (f.state === "hurt" && !hasExt) {
       rot = -0.14;
     } else if (isDown) {
       offY = 6;
@@ -1742,8 +1765,10 @@
       ctx.restore();
     }
 
-    // Draw full-body fighter sprite (100% cohesive art for customSprite — ZERO pasted face!)
-    if (sheet) {
+    // Draw full-body fighter sprite (8-frame or 16-frame cohesive art — ZERO pasted face!)
+    const drawSheet = (frame >= 8 && hasExtSheet && !hasUnified16) ? extSheet : sheet;
+    const drawCol = (frame >= 8 && hasExtSheet && !hasUnified16) ? (frame - 8) : frame;
+    if (drawSheet) {
       ctx.save();
       if (f.state === "hurt") {
         ctx.filter = "brightness(1.32) sepia(0.32) saturate(1.7) hue-rotate(-20deg)";
@@ -1751,7 +1776,7 @@
         ctx.shadowColor = f.data.color;
         ctx.shadowBlur = 12;
       }
-      ctx.drawImage(sheet, frame * cellSz, 0, cellSz, cellSz, -sz * 0.5, -sz + 8, sz, sz);
+      ctx.drawImage(drawSheet, drawCol * cellSz, 0, cellSz, cellSz, -sz * 0.5, -sz + 8, sz, sz);
       ctx.restore();
     }
 
