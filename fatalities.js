@@ -7,12 +7,22 @@
     chancla: new Image(),
     xray: new Image(),
     bunuelo: new Image(),
-    aiCore: new Image()
+    aiCore: new Image(),
+    asado: new Image(),
+    casa: new Image(),
+    salchipapa: new Image(),
+    moto: new Image(),
+    shield: new Image()
   };
   FX.chancla.src = "assets/fx/fx_chancla.png";
   FX.xray.src = "assets/fx/fx_xray.png";
   FX.bunuelo.src = "assets/fx/fx_bunuelo.png";
   FX.aiCore.src = "assets/fx/fx_ai_core.png";
+  FX.asado.src = "assets/fx/fx_asado.png";
+  FX.casa.src = "assets/fx/fx_casa.png";
+  FX.salchipapa.src = "assets/fx/fx_salchipapa.png";
+  FX.moto.src = "assets/fx/fx_moto.png";
+  FX.shield.src = "assets/fx/fx_shield.png";
 
   let active = null;
 
@@ -178,7 +188,10 @@
     // Act 2 start at 1.6s (lasts 5.2s -> 6.8s for real storytelling & comedy!)
     if (!active.act2SoundFired && t >= 1.6) {
       active.act2SoundFired = true;
-      if (sfx) sfx.superCast();
+      if (sfx) {
+        sfx.superCast();
+        if (sfx.charVoice) sfx.charVoice(winner.data.id, 0.25);
+      }
       const sub = document.getElementById("fatalitySub");
       if (sub) sub.textContent = `«${winner.data.fatalityName}»`;
       if (type === "whatsapp" && !active.waFired) {
@@ -187,13 +200,13 @@
       }
     }
 
-    // Nataly "Tarde como siempre" live physical staging:
-    // 1.6s -> 5.1s: Nataly leaves off-screen while the opponent gets bored, crouches, yawns!
-    // 5.1s -> 6.8s: Nataly teleports back like a meteor yelling "¡YA LLEGUÉ!" and slashes!
+    // Nataly "Preparen café que yo llevo el pan" live physical staging:
+    // 1.6s -> 5.05s: Nataly leaves off-screen while the opponent gets bored waiting for the bread!
+    // 5.05s -> 6.8s: Nataly teleports back like a meteor yelling "¡YA LLEGUÉ CON EL PAN!" and slashes!
     if (type === "teleport" && t >= 1.6 && t < 6.8) {
       if (t < 5.05) {
         winner.x = active.origWinnerX - winner.facing * 920; // off-screen!
-        loser.state = t > 3.2 ? "crouch" : "idle"; // gets bored & sits/crouches waiting!
+        loser.state = t > 3.2 ? "crouch" : "idle"; // gets bored & crouches waiting!
       } else {
         const rp = Math.min(1, (t - 5.05) / 0.25);
         winner.x = active.origWinnerX + (loser.x - winner.facing * 120 - active.origWinnerX) * rp;
@@ -207,14 +220,28 @@
       if (type === "whatsapp") {
         active.waCards.forEach((c, idx) => cueOnce(`wa_${idx}`, t >= c.delay, () => { sfx.waPing(); if (callbacks.shake) callbacks.shake(0.12); }));
         cueOnce("wa_beam", t >= 5.6, () => { sfx.thunder(); if (callbacks.shake) callbacks.shake(0.42); });
+      } else if (type === "house") {
+        cueOnce("h_fall", t >= 2.8, () => sfx.whoosh(true));
+        cueOnce("h_crash", t >= 4.4, () => { if (sfx.houseCrash) sfx.houseCrash(); if (callbacks.shake) callbacks.shake(0.52); });
+      } else if (type === "knee") {
+        cueOnce("c_sizz", t >= 2.1, () => { if (sfx.sizzle) sfx.sizzle(); });
+        cueOnce("c_hit", t >= 4.8, () => { sfx.superHit(); if (callbacks.shake) callbacks.shake(0.45); });
+      } else if (type === "salchipapa") {
+        cueOnce("s_sizz", t >= 2.0, () => { if (sfx.sizzle) sfx.sizzle(); });
+        [3.1, 4.1, 5.2].forEach((tm, idx) => cueOnce(`sp_${idx}`, t >= tm, () => { sfx.stampSlam(); if (callbacks.shake) callbacks.shake(0.28); }));
+      } else if (type === "moto") {
+        cueOnce("m_rev", t >= 2.2, () => { if (sfx.moto) sfx.moto(); if (callbacks.shake) callbacks.shake(0.24); });
+        cueOnce("m_pass", t >= 4.4, () => { if (sfx.moto) sfx.moto(); sfx.superHit(); if (callbacks.shake) callbacks.shake(0.48); });
+      } else if (type === "siuuu") {
+        cueOnce("si_kick", t >= 3.2, () => { sfx.kick(2); if (callbacks.shake) callbacks.shake(0.28); });
+        cueOnce("si_goal", t >= 4.6, () => { if (sfx.siuuuCrowd) sfx.siuuuCrowd(); if (callbacks.shake) callbacks.shake(0.46); });
+      } else if (type === "avengers") {
+        [2.4, 3.6, 4.9].forEach((tm, idx) => cueOnce(`av_${idx}`, t >= tm, () => { if (sfx.shieldClang) sfx.shieldClang(); if (callbacks.shake) callbacks.shake(0.28); }));
+        cueOnce("av_th", t >= 5.6, () => { sfx.thunder(); if (callbacks.shake) callbacks.shake(0.44); });
       } else if (type === "lightning") {
         [2.2, 3.4, 4.7, 5.9].forEach((tm, idx) => cueOnce(`bolt_${idx}`, t >= tm, () => { sfx.thunder(); if (callbacks.shake) callbacks.shake(0.32); }));
-      } else if (type === "books") {
+      } else if (type === "books" || type === "calc") {
         cueOnce("b_slam", t >= 4.2, () => { sfx.stampSlam(); if (callbacks.shake) callbacks.shake(0.42); });
-      } else if (type === "calc") {
-        cueOnce("c_slam", t >= 4.4, () => { sfx.stampSlam(); if (callbacks.shake) callbacks.shake(0.42); });
-      } else if (type === "uvas") {
-        [1.9, 2.7, 3.5, 4.3, 5.1, 5.9].forEach((tm, idx) => cueOnce(`bell_${idx}`, t >= tm, () => { sfx.bellChime(); if (callbacks.shake) callbacks.shake(0.12); }));
       } else if (type === "teleport") {
         cueOnce("nat_wa", t >= 2.0, () => sfx.waPing());
         [2.6, 3.3, 4.0, 4.6].forEach((tm, idx) => cueOnce(`tick_${idx}`, t >= tm, () => sfx.select()));
@@ -224,10 +251,6 @@
         cueOnce("ai_scan", t >= 2.2, () => sfx.select());
         cueOnce("ai_del", t >= 3.6, () => { sfx.waPing(); if (callbacks.shake) callbacks.shake(0.16); });
         cueOnce("ai_beam", t >= 5.2, () => { sfx.laserBlast(); if (callbacks.shake) callbacks.shake(0.46); });
-      } else if (type === "volt") {
-        cueOnce("v_zap1", t >= 2.6, () => { sfx.electricZap(); if (callbacks.shake) callbacks.shake(0.24); });
-        cueOnce("v_zap2", t >= 4.2, () => { sfx.electricZap(); if (callbacks.shake) callbacks.shake(0.28); });
-        cueOnce("v_zap3", t >= 5.6, () => { sfx.thunder(); if (callbacks.shake) callbacks.shake(0.4); });
       } else if (type === "santiago") {
         [2.5, 3.4, 4.3, 5.2, 6.0].forEach((tm, idx) => cueOnce(`sh_${idx}`, t >= tm, () => { sfx.slash(); if (callbacks.shake) callbacks.shake(0.24); }));
       } else {
@@ -468,39 +491,43 @@
   }
 
   const VICTIM_DRAMA = {
-    whatsapp: "¡Basta de bendiciones!",
+    whatsapp: "¡Otra nota de voz a las 5 a.m.!",
+    house: "¡Me va a caer la casa encima!",
     chancla: "¡La chancla no, por favor!",
-    lightning: "¡Se va a caer el cielo!",
-    knee: "¡Cuidado con esas rodillas!",
-    teleport: "¿Dónde está Nataly?...",
+    lightning: "¡Ya voy a misa, lo prometo!",
+    knee: "¡Mucha carne y pola, Carlos!",
+    teleport: "¿Y el pan? ¡Se enfrió el café!",
     books: "¡Profe, súbame a 3.0!",
-    calc: "¡No tengo pa' la DIAN!",
+    salchipapa: "¡Me ahogo en salsa rosada!",
+    calc: "¡Me ahogo en salsa rosada!",
     chorro: "¡Ese número no existe!",
-    hearts: "¡Demasiado brillo dorado!",
-    ai: "¡No borres mi código!",
-    uvas: "¡Me atraganté con las 12!",
-    volt: "¡Se me pararon los pelos!",
-    bunuelo: "¡Me quemé la lengua!",
+    hearts: "¡Es demasiado tierna y zen!",
+    ai: "¡Las máquinas no, Eduardo!",
+    moto: "¡Quítense que viene en moto!",
+    siuuu: "¡Qué golazo, por Dios!",
+    avengers: "¡El escudo y el martillo!",
     santiago: "¿¡Dónde se metió?!",
-    skates: "¡Cuidado con los patines!"
+    skates: "¡Espera, qué afán!"
   };
 
   const DAMAGE_DIAGNOSIS = {
-    whatsapp: ["999+ CADENAS SIN LEER", "CELULAR FUNDIDO · DAÑO ESPIRITUAL 999%"],
+    whatsapp: ["NOTA DE VOZ DE LAS 5:00 A.M.", "DIOS Y LA VIRGENCITA · BENDICIÓN 999%"],
+    house: ["¡SE COMPRÓ CASA NUEVA!", "ESTO SOLO ME PASA A MÍ O AL CHAVO DEL 8"],
     chancla: ["IMPACTO DE CHANCLA SUPERSÓNICA", "TRAUMA DE INFANCIA · CRÍTICO 999%"],
-    lightning: ["TORMENTA EN LA SULTANA", "ELECTROCUCIÓN FAMILIAR · 10,000V"],
-    knee: ["RODILLAZO NUCLEAR", "2 RODILLAS ROTAS (INCLUYE LAS DE CARLOS)"],
-    teleport: ["2 HORAS ESPERANDO + GOLPE SORPRESA", "ABURRIMIENTO CRÓNICO + K.O. INSTANTÁNEO"],
+    lightning: ["JUICIO FINAL EN LA SULTANA", "RAYO CELESTIAL · 10,000 VOLTIOS"],
+    knee: ["ASADO + POLA → ÁCIDO ÚRICO 999", "«¡LA COSA ES MUY DIFÍCIL!» · 2 RODILLAS ROTAS"],
+    teleport: ["«PREPAREN CAFÉ QUE LLEVO EL PAN»", "2 HORAS ESPERANDO · TINTO FRÍO + K.O."],
     books: ["NOTA FINAL: 0.0 · REPROBADO", "A RECUPERAR EN ENERO · SIN EXCUSA"],
-    calc: ["EMBARGO TOTAL DE LA DIAN", "DEUDA: $999,999,999 COP + INTERESES"],
-    chorro: ["CHORROCIENTOS MIL GOLPES", "DEMOSTRACIÓN MATEMÁTICA IRREFUTABLE"],
-    hearts: ["ENCANTO DORADO LETAL", "CORAZÓN DE ACERO · ESTILO 1000%"],
-    ai: ["sudo rm -rf /oponente", "ERROR 404: RIVAL ELIMINADO POR IA"],
-    uvas: ["12 CAMPANADAS DE MEDIANOCHE", "12 DESEOS CUMPLIDOS · CERO PIEDAD"],
-    volt: ["SOBRECARGA DE ALTO VOLTAJE", "BATERÍA AL 999% · CORTOCIRCUITO"],
-    bunuelo: ["VOLCÁN DE BUÑUELO RECIÉN FRITO", "QUEMADURA NAVIDEÑA GRADO 3"],
-    santiago: ["ASALTO FANTASMA SILENCIOSO", "4 CORTES SOMBRA ANTES DE PARPADEAR"],
-    skates: ["TURBO-SLALOM EN PATINES", "ATROPELLO NEÓN A 180 KM/H"]
+    salchipapa: ["SALCHIPAPA SUPREMA CON TODAS LAS SALSAS", "SEPULTADO EN PAPAS, QUESO Y SALSA ROSADA"],
+    calc: ["SALCHIPAPA SUPREMA CON TODAS LAS SALSAS", "SEPULTADO EN PAPAS, QUESO Y SALSA ROSADA"],
+    chorro: ["CHORROCIENTOS MIL GOLPES", "APODO DE EDUARDO · DEMOSTRADO ∞"],
+    hearts: ["PAZ ZEN Y TERNURA LETAL", "GANÓ SIN ESTRÉS · PURO CARIÑO 1000%"],
+    ai: ["LAS MÁQUINAS DOMINARÁN EL MUNDO", "ERROR 404: RIVAL ELIMINADO POR LA IA"],
+    moto: ["RUGIDO DE MOTO A 220 KM/H", "SEXTA A FONDO · LLAMAS EN EL ESCAPE"],
+    siuuu: ["CHILENA AL ÁNGULO · ¡SIUUUUUU!", "ESTADIO EN LLAMAS · GOLAZO DE PORTUGAL"],
+    avengers: ["¡VENGADORES, UNIDOS! · 120 CM", "ESCUDO DE VIBRANIUM + MARTILLO DE THOR"],
+    santiago: ["ASALTO FANTASMA SILENCIOSO", "5 CORTES SOMBRA ANTES DE PARPADEAR"],
+    skates: ["«¡VÁMONOS YA!» EN PATINES", "ATROPELLO CON AFÁN A 180 KM/H"]
   };
 
   function drawVictimDrama(ctx, loser, type, t) {
@@ -566,85 +593,88 @@
       drawVictimDrama(ctx, loser, type, t);
 
       if (type === "whatsapp") {
-        // SERGINA — CADENA DE LAS 5:00 A.M. (3D Glass WhatsApp cards + golden spark bursts + divine plasma beam!)
+        // SERGINA — NOTA DE VOZ DE LAS 5:00 A.M. (Real Animated WhatsApp Voice Note Waveform + Blessings!)
         ctx.fillStyle = "#fde047";
-        ctx.font = "900 38px 'Cinzel', serif";
+        ctx.font = "900 36px 'Cinzel', serif";
         ctx.textAlign = "center";
         ctx.shadowColor = "rgba(0,0,0,0.95)";
         ctx.shadowBlur = 14;
-        ctx.fillText("05:00 A.M. · BENDICIONES DE SERGINA", midX, 164);
+        ctx.fillText("05:00 A.M. · NOTA DE VOZ DE SERGINA", midX, 162);
         ctx.shadowBlur = 0;
 
-        const waBaseX = midX + winner.facing * 72;
-        active.waCards.forEach((card, idx) => {
-          if (t < card.delay) return;
-          const cp = Math.min(1, (t - card.delay) / 0.36);
-          const ease = 1 - Math.pow(1 - cp, 3);
-          const targetY = 198 + idx * 65;
-          const cy = targetY - (1 - ease) * 52;
-          const cx = waBaseX + (idx % 2 === 0 ? -12 : 12);
-          ctx.save();
-          ctx.globalAlpha = ease;
-          drawGlassPanel(
-            ctx, cx - 198, cy - 26, 396, 54, 14,
-            card.gold ? "rgba(217, 119, 6, 0.96)" : "rgba(13, 148, 106, 0.96)",
-            card.gold ? "rgba(120, 53, 15, 0.98)" : "rgba(6, 78, 59, 0.98)",
-            card.gold ? "#fde047" : "#4ade80", 20
-          );
-          ctx.fillStyle = "#ffffff";
-          ctx.font = "800 18px 'Plus Jakarta Sans', sans-serif";
-          ctx.textAlign = "left";
-          ctx.fillText(card.txt, cx - 178, cy - 1);
-          ctx.fillStyle = "#bbf7d0";
-          ctx.font = "700 12.5px sans-serif";
-          ctx.fillText(`Sergina · ${card.time} ✓✓`, cx - 178, cy + 18);
-          ctx.restore();
-          // Spark burst right when each message pops in!
-          if (t - card.delay < 0.35) {
-            drawVfx(ctx, "spark", cx + 175, cy, 160, t * 4, (1 - (t - card.delay) / 0.35) * 0.9);
-          }
-        });
-        if (t >= 4.25) {
-          const bp = Math.min(1, (t - 4.25) / 0.25);
+        // Animated WhatsApp Voice Note Player Card
+        const vx = midX - 245, vy = 186, vw = 490, vh = 96;
+        drawGlassPanel(ctx, vx, vy, vw, vh, 18, "rgba(13, 148, 106, 0.96)", "rgba(6, 78, 59, 0.98)", "#4ade80", 24);
+        ctx.save();
+        ctx.fillStyle = "#4ade80";
+        ctx.beginPath(); ctx.arc(vx + 40, vy + 38, 20, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#052e16";
+        ctx.beginPath(); ctx.moveTo(vx + 35, vy + 29); ctx.lineTo(vx + 50, vy + 38); ctx.lineTo(vx + 35, vy + 47); ctx.closePath(); ctx.fill();
+        const bars = 26;
+        const prog = Math.min(1, (t - 1.6) / 4.2);
+        for (let b = 0; b < bars; b++) {
+          const bh = 8 + Math.abs(Math.sin(t * 9 + b * 0.7)) * 24;
+          const bx = vx + 74 + b * 14;
+          ctx.fillStyle = (b / bars) <= prog ? "#fde047" : "rgba(187, 247, 208, 0.45)";
+          ctx.fillRect(bx, vy + 38 - bh * 0.5, 8, bh);
+        }
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "800 15px 'Plus Jakarta Sans', sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText("🎤 «Buenos días, Dios y la Virgencita me los libre de todo mal...»", vx + 18, vy + 78);
+        ctx.fillStyle = "#bbf7d0";
+        ctx.font = "700 13px monospace";
+        ctx.textAlign = "right";
+        const sec = Math.min(7, Math.max(1, Math.floor((t - 1.6) * 1.4) + 1));
+        ctx.fillText(`0:0${sec} · 5:00 a. m. ✓✓`, vx + vw - 16, vy + 24);
+        ctx.restore();
+
+        if (t >= 4.4) {
+          const bp = Math.min(1, (t - 4.4) / 0.25);
           drawVfx(ctx, "lightning", loser.x, floorY - 260, 440, 0, 0.9 * bp, 0.85, 1.8);
           const V = window.MendozaVFX;
           if (V) {
             V.drawLightningBolt(ctx, loser.x, topWorldY, loser.x, floorY - 120, { color: "#4ade80", width: 6.5, displace: 46, seed: Math.floor(t * 28), branches: 4, alpha: bp });
-            V.drawImpactBurst(ctx, loser.x, floorY - 120, ((t - 4.25) * 1.5) % 1, "#4ade80", 1.7, winner.facing);
-            V.drawGroundDust(ctx, loser.x, floorY - 6, Math.min(1, (t - 4.25) / 0.8), 1.45);
+            V.drawImpactBurst(ctx, loser.x, floorY - 120, ((t - 4.4) * 1.5) % 1, "#4ade80", 1.7, winner.facing);
+            V.drawGroundDust(ctx, loser.x, floorY - 6, Math.min(1, (t - 4.4) / 0.8), 1.45);
           }
           drawVfx(ctx, "spark", loser.x, floorY - 120, 320, t * 5, 0.72 * bp);
         }
-      } else if (type === "chancla") {
-        // JULIETA — LA SENTENCIA DE LA CHANCLA (Fiery Boomerang + Procedural Impact Burst & Fire!)
+      } else if (type === "house" || type === "chancla") {
+        // JULIETA — LA CASA NUEVA («¡Esto solo me pasa a mí o al Chavo del 8!»)
         const V = window.MendozaVFX;
-        let cx, cy;
-        if (p < 0.55) {
-          const sp = p / 0.55;
-          cx = winner.x + (loser.x + winner.facing * 260 - winner.x) * sp;
-          cy = floorY - 195 - Math.sin(sp * Math.PI) * 95;
-        } else {
-          const sp = (p - 0.55) / 0.45;
-          cx = (loser.x + winner.facing * 260) + (loser.x - (loser.x + winner.facing * 260)) * sp;
-          cy = floorY - 175;
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#fde047";
+        ctx.font = "900 32px 'Cinzel', serif";
+        ctx.shadowColor = "rgba(0,0,0,0.95)"; ctx.shadowBlur = 14;
+        ctx.fillText("«¡ESTO SOLO ME PASA A MÍ O AL CHAVO DEL 8!»", midX, 168);
+        ctx.restore();
+
+        const dropP = Math.max(0, Math.min(1, (t - 2.6) / 1.8));
+        const easeDrop = dropP * dropP * dropP;
+        const hx = loser.x;
+        const hy = -160 + (floorY - 145 - (-160)) * easeDrop;
+        if (V && dropP > 0) {
+          V.drawSpeedLines(ctx, worldW, arenaH - topWorldY, hx, floorY - 140, "#fbbf24", 0.34 * dropP, t);
         }
-        drawVfx(ctx, "fire", cx - winner.facing * 45, cy + 12, 210, t * 4, 0.78);
-        if (FX.chancla.complete && FX.chancla.naturalWidth) {
+        if (FX.casa.complete && FX.casa.naturalWidth) {
           ctx.save();
-          ctx.translate(cx, cy);
-          ctx.rotate(t * 15);
-          ctx.drawImage(FX.chancla, -108, -108, 216, 216);
+          ctx.translate(hx, hy);
+          const wobble = dropP >= 1 ? Math.sin((t - 4.4) * 32) * 0.04 * Math.max(0, 1 - (t - 4.4)) : 0;
+          ctx.rotate(wobble);
+          ctx.drawImage(FX.casa, -160, -180, 320, 360);
           ctx.restore();
         }
-        if (p > 0.85) {
+        if (t >= 4.4) {
           if (V) {
-            V.drawImpactBurst(ctx, loser.x, floorY - 140, (p - 0.85) / 0.15, "#f97316", 1.9, winner.facing);
-            V.drawGroundDust(ctx, loser.x, floorY - 6, (p - 0.85) / 0.15, 1.5);
+            V.drawImpactBurst(ctx, hx, floorY - 60, Math.min(0.99, (t - 4.4) / 0.7), "#fbbf24", 2.0, 1);
+            V.drawGroundDust(ctx, hx, floorY - 6, Math.min(1, (t - 4.4) / 0.9), 1.9);
           }
-          drawVfx(ctx, "fire", loser.x, floorY - 140, 340, t * 3, 0.82);
+          drawVfx(ctx, "spark", hx, floorY - 90, 340, t * 4, 0.8);
         }
       } else if (type === "ai") {
-        // EDUARDO — PROMPT FATAL · IA SUPREMA (Orbital AI Core + Sleek Holo HUD + Live Fractal Plasma Beams!)
+        // EDUARDO — LAS MÁQUINAS DOMINARÁN EL MUNDO (Orbital AI Core + Sleek Holo HUD + Fractal Plasma!)
         const V = window.MendozaVFX;
         const viewH = arenaH - topWorldY;
         if (V) V.drawSpeedLines(ctx, worldW, viewH, loser.x, floorY - 150, "#38bdf8", 0.32, t);
@@ -659,29 +689,27 @@
           ctx.drawImage(FX.aiCore, -cs / 2, -cs / 2, cs, cs);
           ctx.restore();
         }
-        // Sleek holographic tactical HUD cleanly below top cinema letterbox bar (ZERO clipping or overlap!)
         if (V) {
           const holoLines = [
-            { text: "PROBABILIDAD DE GANAR: 0.00%", color: "#fde047", font: "700 22px 'Teko', sans-serif" },
-            t >= 3.2
-              ? { text: "> EJECUTANDO: DELETE RIVAL.EXE", color: "#f87171", font: "700 22px 'Teko', sans-serif" }
-              : { text: "ANALIZANDO PUNTOS DÉBILES DEL RIVAL...", color: "#bae6fd", font: "700 20px 'Teko', sans-serif" }
+            { text: "PROBABILIDAD HUMANA DE GANAR: 0.00%", color: "#fde047", font: "700 22px 'Teko', sans-serif" },
+            t >= 3.6
+              ? { text: "> DOMINIO IA ACTIVADO: DELETE RIVAL.EXE", color: "#f87171", font: "700 22px 'Teko', sans-serif" }
+              : { text: "CONECTANDO RED NEURONAL EN LA SULTANA...", color: "#bae6fd", font: "700 20px 'Teko', sans-serif" }
           ];
-          V.drawHoloPanel(ctx, midX - 235, 148, 470, 98, "#38bdf8", "IA SUPREMA · PROMPT FATAL", holoLines, t);
+          V.drawHoloPanel(ctx, midX - 260, 148, 520, 98, "#38bdf8", "LAS MÁQUINAS DOMINARÁN EL MUNDO", holoLines, t);
         }
-        // Live fractal plasma arcs charging from AI Core to rival
         if (V && t >= 2.2) {
           const s = Math.floor(t * 24);
           V.drawLightningBolt(ctx, coreX, coreY, loser.x, floorY - 155, { color: "#38bdf8", width: 3.4, displace: 38, seed: s, branches: 2, alpha: 0.85 });
         }
-        if (t >= 4.0) {
-          const bp = Math.min(1, (t - 4.0) / 0.2);
+        if (t >= 5.2) {
+          const bp = Math.min(1, (t - 5.2) / 0.2);
           if (V) {
             const s = Math.floor(t * 30);
             V.drawLightningBolt(ctx, loser.x - 18, topWorldY, loser.x, floorY - 120, { color: "#38bdf8", width: 7.5, displace: 55, seed: s, branches: 4, alpha: bp });
             V.drawLightningBolt(ctx, loser.x + 22, topWorldY, loser.x, floorY - 110, { color: "#facc15", width: 4.5, displace: 42, seed: s + 19, branches: 3, alpha: bp * 0.9 });
-            V.drawImpactBurst(ctx, loser.x, floorY - 120, ((t - 4.0) * 1.4) % 1, "#38bdf8", 1.75, winner.facing);
-            V.drawGroundDust(ctx, loser.x, floorY - 6, Math.min(1, (t - 4.0) / 0.9), 1.5);
+            V.drawImpactBurst(ctx, loser.x, floorY - 120, ((t - 5.2) * 1.4) % 1, "#38bdf8", 1.75, winner.facing);
+            V.drawGroundDust(ctx, loser.x, floorY - 6, Math.min(1, (t - 5.2) / 0.9), 1.5);
             V.drawChromaticOverlay(ctx, worldW, viewH, 0.55 * bp, "rgba(14, 165, 233, 0.35)", leftWorldX, topWorldY);
           }
           drawVfx(ctx, "spark", loser.x, floorY - 120, 320, t * 7, 0.78 * bp);
@@ -699,7 +727,7 @@
         ctx.shadowBlur = 0;
         drawVfx(ctx, "block", winner.x, winner.y - 255, 145, t * 3, 0.8);
         for (let b = -1; b <= 1; b++) {
-          const startT = 2.0 + (b + 1) * 0.8;
+          const startT = 2.2 + (b + 1) * 1.2;
           if (t < startT) continue;
           const bx = loser.x + b * 68;
           const age = t - startT;
@@ -710,29 +738,47 @@
               displace: 52,
               seed: Math.floor(t * 28) + b * 17,
               branches: 4,
-              alpha: Math.max(0.25, 1 - age * 0.35)
+              alpha: Math.max(0.25, 1 - age * 0.3)
             });
             V.drawImpactBurst(ctx, bx, floorY - 30, Math.min(0.98, age * 1.4), "#fde047", 1.35, b);
             V.drawGroundDust(ctx, bx, floorY - 4, Math.min(1, age * 1.1), 1.2);
           }
         }
       } else if (type === "knee") {
-        // CARLOS — CRUJIDO DE MENISCO (Blazing Knee Rush + Fire Shockwave!)
+        // CARLOS — PARRILLA DE ÁCIDO ÚRICO (BBQ Steak + Beer + Rising Uric Acid Meter + «¡La cosa es muy difícil!»)
         const V = window.MendozaVFX;
-        const rx = winner.x + (loser.x - winner.facing * 75 - winner.x) * Math.min(1, p * 1.45);
-        if (V) {
-          V.drawSpeedLines(ctx, worldW, arenaH - topWorldY, rx, floorY - 125, "#f97316", 0.35, t);
-          V.drawImpactBurst(ctx, rx, floorY - 125, (t * 2.1) % 1, "#f97316", 1.45, winner.facing);
-          V.drawGroundDust(ctx, rx - winner.facing * 45, floorY - 6, (t * 1.6) % 1, 1.3);
+        const uricP = Math.min(1, (t - 1.6) / 3.0);
+        const uricVal = Math.round(6 + uricP * 993);
+        if (FX.asado.complete && FX.asado.naturalWidth) {
+          const ay = 345 + Math.sin(t * 6) * 8;
+          drawVfx(ctx, "fire", midX, ay + 20, 260, t * 3, 0.65);
+          ctx.drawImage(FX.asado, midX - 145, ay - 92, 290, 184);
         }
-        drawVfx(ctx, "fire", rx, floorY - 125, 240 + Math.sin(t * 20) * 24, t * 5, 0.82);
-        ctx.fillStyle = "#fde047";
-        ctx.font = "900 38px 'Cinzel', serif";
+        drawGlassPanel(ctx, midX - 220, 148, 440, 82, 14, "rgba(45, 12, 8, 0.95)", "rgba(18, 4, 4, 0.98)", "#ef4444", 20);
+        ctx.save();
         ctx.textAlign = "center";
-        ctx.shadowColor = "rgba(0,0,0,0.95)";
-        ctx.shadowBlur = 12;
-        ctx.fillText("¡RODILLAZO NUCLEAR!", midX, 174);
-        ctx.shadowBlur = 0;
+        ctx.fillStyle = "#fde047";
+        ctx.font = "900 18px 'Cinzel', serif";
+        ctx.fillText(`🥩 ASADO + POLA · ÁCIDO ÚRICO: ${uricVal} mg/dL`, midX, 174);
+        ctx.fillStyle = "rgba(255,255,255,0.12)";
+        ctx.fillRect(midX - 190, 188, 380, 16);
+        const mg = ctx.createLinearGradient(midX - 190, 0, midX + 190, 0);
+        mg.addColorStop(0, "#f59e0b"); mg.addColorStop(1, "#dc2626");
+        ctx.fillStyle = mg;
+        ctx.fillRect(midX - 190, 188, 380 * uricP, 16);
+        ctx.fillStyle = "#fca5a5";
+        ctx.font = "800 13px 'Plus Jakarta Sans', sans-serif";
+        ctx.fillText("«¡LA COSA ES MUY DIFÍCIL!» · RODILLAS AL ROJO VIVO 🔥", midX, 220);
+        ctx.restore();
+        if (t >= 4.6) {
+          const rx = winner.x + (loser.x - winner.facing * 75 - winner.x) * Math.min(1, (t - 4.6) / 0.8);
+          if (V) {
+            V.drawSpeedLines(ctx, worldW, arenaH - topWorldY, rx, floorY - 125, "#f97316", 0.4, t);
+            V.drawImpactBurst(ctx, rx, floorY - 125, ((t - 4.6) * 2.1) % 1, "#f97316", 1.6, winner.facing);
+            V.drawGroundDust(ctx, rx - winner.facing * 45, floorY - 6, ((t - 4.6) * 1.6) % 1, 1.4);
+          }
+          drawVfx(ctx, "fire", rx, floorY - 125, 250 + Math.sin(t * 20) * 24, t * 5, 0.85);
+        }
       } else if (type === "teleport") {
         // NATALY — TARDE COMO SIEMPRE (Rival gets bored waiting 2 hours with ZzZ & cobwebs, then Nataly arrives like a meteor!)
         const V = window.MendozaVFX;
@@ -751,11 +797,11 @@
 
           // WhatsApp excuse card from Nataly
           if (t >= 2.0) {
-            drawGlassPanel(ctx, clockX - 210, 312, 420, 52, 12, "rgba(6,78,59,0.95)", "rgba(4,47,46,0.97)", "#34d399", 16);
+            drawGlassPanel(ctx, clockX - 235, 312, 470, 52, 12, "rgba(6,78,59,0.95)", "rgba(4,47,46,0.97)", "#34d399", 16);
             ctx.textAlign = "center";
             ctx.fillStyle = "#ecfdf5";
-            ctx.font = "800 18px 'Plus Jakarta Sans', sans-serif";
-            ctx.fillText(t < 3.5 ? "💬 Nataly: «Ya voy saliendo, 5 min!»" : "⏳ 2 HORAS DESPUÉS... (Visto ✓✓)", clockX, 344);
+            ctx.font = "800 17px 'Plus Jakarta Sans', sans-serif";
+            ctx.fillText(t < 3.5 ? "💬 Nataly: «Preparen café que yo llevo el pan!»" : "⏳ 2 HORAS DESPUÉS... ¡SE ENFRIÓ EL TINTO! ☕", clockX, 344);
           }
 
           // Bored opponent animations: floating ZzZ, yawning bubble & cobweb lines!
@@ -765,10 +811,9 @@
           ctx.fillStyle = "#fef08a";
           ctx.font = "900 21px 'Plus Jakarta Sans', sans-serif";
           ctx.shadowColor = "rgba(0,0,0,0.95)"; ctx.shadowBlur = 8;
-          ctx.fillText(t < 3.2 ? "🥱 ¿Dónde está Nataly?" : "💤 ZzZ... qué sueño...", loser.x, loser.y - 205 - zOff * 0.35);
+          ctx.fillText(t < 3.2 ? "☕ ¿Y el pan, Nataly?..." : "💤 ZzZ... café helado...", loser.x, loser.y - 205 - zOff * 0.35);
           ctx.shadowBlur = 0;
           if (t >= 3.2) {
-            // Subtle comic cobweb over bored opponent
             ctx.strokeStyle = "rgba(226, 232, 240, 0.55)";
             ctx.lineWidth = 1.6;
             const wx = loser.x + 28, wy = loser.y - 165;
@@ -781,14 +826,14 @@
           }
           ctx.restore();
         } else {
-          // METEOR ARRIVAL! Nataly teleports in with crimson blade storm!
+          // METEOR ARRIVAL! Nataly teleports in with bread bag & crimson blade storm!
           const sp = Math.min(0.99, (t - 5.05) / 0.85);
           ctx.save();
           ctx.textAlign = "center";
           ctx.fillStyle = "#fef08a";
-          ctx.font = "900 44px 'Cinzel', serif";
+          ctx.font = "900 42px 'Cinzel', serif";
           ctx.shadowColor = "#e11d48"; ctx.shadowBlur = 18;
-          ctx.fillText("¡YA LLEGUÉ! ⚡", midX, 184);
+          ctx.fillText("¡YA LLEGUÉ CON EL PAN! 🥖⚡", midX, 184);
           ctx.restore();
           if (V) {
             V.drawSpeedLines(ctx, worldW, arenaH - topWorldY, loser.x, loser.y - 150, "#f43f5e", 0.45, t);
@@ -797,44 +842,50 @@
             V.drawImpactBurst(ctx, loser.x, loser.y - 150, sp, "#f43f5e", 1.75, winner.facing);
           }
         }
-      } else if (type === "books" || type === "calc") {
-        // CAMILA (PROFE) 0.0 / DANIA DIAN EMBARGO (3D Glass Board + Explosive Impact Stamp!)
+      } else if (type === "books") {
+        // CAMILA (PROFE) — RECUPERACIÓN EN ENERO (3D Glass Board + Explosive 0.0 Stamp!)
         const V = window.MendozaVFX;
-        const isBooks = type === "books";
         const bx = midX - 230, by = 148, bw = 460, bh = 205;
-        drawGlassPanel(
-          ctx, bx, by, bw, bh, 14,
-          isBooks ? "rgba(14, 62, 46, 0.96)" : "rgba(241, 245, 249, 0.97)",
-          isBooks ? "rgba(6, 30, 22, 0.98)" : "rgba(203, 213, 225, 0.98)",
-          isBooks ? "#d97706" : "#0f766e", 26
-        );
+        drawGlassPanel(ctx, bx, by, bw, bh, 14, "rgba(14, 62, 46, 0.96)", "rgba(6, 30, 22, 0.98)", "#d97706", 26);
         ctx.textAlign = "center";
-        if (isBooks) {
-          ctx.fillStyle = "#e2e8f0";
-          ctx.font = "800 22px 'Plus Jakarta Sans', sans-serif";
-          ctx.fillText("EXAMEN FINAL · MENDOZA KOMBAT", midX, by + 44);
-          ctx.fillStyle = "#fde047";
-          ctx.font = "700 18px 'Plus Jakarta Sans', sans-serif";
-          ctx.fillText("Alumno: " + loser.data.name + "  ·  Estado: PERDIDO", midX, by + 78);
-          if (t >= 4.2) {
-            ctx.fillStyle = "#ef4444";
-            ctx.font = "900 44px 'Cinzel', serif";
-            ctx.fillText("REPROBADO · 0.0", midX, by + 154);
-            if (V && t < 5.1) V.drawImpactBurst(ctx, midX, by + 144, (t - 4.2) / 0.9, "#ef4444", 1.7, 1);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "800 22px 'Plus Jakarta Sans', sans-serif";
+        ctx.fillText("EXAMEN FINAL · MENDOZA KOMBAT", midX, by + 44);
+        ctx.fillStyle = "#fde047";
+        ctx.font = "700 18px 'Plus Jakarta Sans', sans-serif";
+        ctx.fillText("Alumno: " + loser.data.name + "  ·  Estado: PERDIDO", midX, by + 78);
+        if (t >= 4.2) {
+          ctx.fillStyle = "#ef4444";
+          ctx.font = "900 44px 'Cinzel', serif";
+          ctx.fillText("REPROBADO · 0.0", midX, by + 154);
+          if (V && t < 5.1) V.drawImpactBurst(ctx, midX, by + 144, (t - 4.2) / 0.9, "#ef4444", 1.7, 1);
+        }
+      } else if (type === "salchipapa" || type === "calc") {
+        // DANIA — SALCHIPAPA SUPREMA CON TODAS LAS SALSAS (Raining AAA Salchipapa Platters!)
+        const V = window.MendozaVFX;
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#fde047";
+        ctx.font = "900 36px 'Cinzel', serif";
+        ctx.shadowColor = "#ea580c"; ctx.shadowBlur = 16;
+        ctx.fillText("🍟 SALCHIPAPA SUPREMA · TODAS LAS SALSAS", midX, 170);
+        ctx.restore();
+        for (let i = 0; i < 3; i++) {
+          const st = 2.0 + i * 1.0;
+          if (t < st) continue;
+          const dp = Math.min(1, (t - st) / 1.1);
+          const sx = loser.x + (i - 1) * 75;
+          const sy = 40 + (floorY - 125 - 40) * (dp * dp);
+          if (FX.salchipapa.complete && FX.salchipapa.naturalWidth) {
+            ctx.save();
+            ctx.translate(sx, sy);
+            ctx.rotate(Math.sin(t * 4 + i) * 0.14);
+            ctx.drawImage(FX.salchipapa, -120, -78, 240, 156);
+            ctx.restore();
           }
-        } else {
-          ctx.fillStyle = "#0f172a";
-          ctx.font = "900 22px monospace";
-          ctx.fillText("DIAN · AUDITORÍA EXPRÉS 2027", midX, by + 42);
-          ctx.fillStyle = "#334155";
-          ctx.font = "700 17px monospace";
-          ctx.fillText("DEUDA: $999,999,999 COP", midX, by + 78);
-          ctx.fillText("INTERESES: CHORROCIENTOS MIL%", midX, by + 108);
-          if (t >= 4.4) {
-            ctx.fillStyle = "#dc2626";
-            ctx.font = "900 46px 'Cinzel', serif";
-            ctx.fillText("EMBARGADO", midX, by + 168);
-            if (V && t < 5.3) V.drawImpactBurst(ctx, midX, by + 158, (t - 4.4) / 0.9, "#dc2626", 1.7, 1);
+          if (dp >= 0.92 && V) {
+            V.drawImpactBurst(ctx, sx, floorY - 110, Math.min(0.99, (t - st - 1.0) * 1.5), "#fb7185", 1.5, 1);
+            V.drawGroundDust(ctx, sx, floorY - 6, Math.min(1, (t - st - 1.0)), 1.4);
           }
         }
       } else if (type === "chorro") {
@@ -854,39 +905,89 @@
         ctx.font = "900 112px 'Cinzel', serif";
         ctx.fillText("∞", midX, 300);
         ctx.shadowBlur = 0;
-      } else if (type === "bunuelo") {
-        // MARTÍN — VOLCÁN DE BUÑUELO (Blazing Magma Meteor + Massive Volcanic Explosion!)
+      } else if (type === "avengers" || type === "bunuelo") {
+        // MARTÍN — ¡VENGADORES, UNIDOS! (Captain Shield + Thor Hammer Lightning Storm!)
         const V = window.MendozaVFX;
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#fde047";
+        ctx.font = "900 38px 'Cinzel', serif";
+        ctx.shadowColor = "#2563eb"; ctx.shadowBlur = 18;
+        ctx.fillText("🛡️ ¡VENGADORES, UNIDOS! ⚡", midX, 174);
+        ctx.restore();
         const mp = Math.min(1, p * 1.15);
-        const bx = midX - 240 + (loser.x - (midX - 240)) * mp;
-        const by = 40 + (floorY - 140 - 40) * mp;
-        drawVfx(ctx, "fire", bx - 25, by - 25, 320, t * 4, 0.85);
-        if (FX.bunuelo.complete && FX.bunuelo.naturalWidth) {
+        const bx = winner.x + (loser.x - winner.x) * Math.min(1, mp * 1.25);
+        const by = floorY - 170 - Math.sin(mp * Math.PI * 2) * 55;
+        if (V) {
+          V.drawSpeedLines(ctx, worldW, arenaH - topWorldY, loser.x, floorY - 155, "#38bdf8", 0.36, t);
+          V.drawLightningBolt(ctx, bx, topWorldY, bx, by, { color: "#38bdf8", width: 5, displace: 42, seed: Math.floor(t * 26), branches: 3, alpha: 0.9 });
+        }
+        if (FX.shield.complete && FX.shield.naturalWidth) {
           ctx.save();
           ctx.translate(bx, by);
-          ctx.rotate(t * 5);
-          ctx.drawImage(FX.bunuelo, -135, -135, 270, 270);
+          ctx.rotate(t * 9);
+          ctx.drawImage(FX.shield, -110, -118, 220, 236);
           ctx.restore();
         }
-        if (mp > 0.82) {
-          drawVfx(ctx, "fire", loser.x, floorY - 120, 420, t * 3, 0.92);
-          if (V) {
-            V.drawImpactBurst(ctx, loser.x, floorY - 110, (mp - 0.82) / 0.18, "#f97316", 2.0, 1);
-            V.drawGroundDust(ctx, loser.x, floorY - 6, (mp - 0.82) / 0.18, 1.6);
-          }
+        if (mp > 0.72 && V) {
+          V.drawImpactBurst(ctx, loser.x, floorY - 155, ((t - 4.8) * 1.6) % 1, "#38bdf8", 1.85, 1);
+          V.drawGroundDust(ctx, loser.x, floorY - 6, Math.min(1, (mp - 0.72) / 0.28), 1.6);
         }
-      } else if (type === "volt") {
-        // EMMANUEL — SOBRECARGA DE PILA (Twin Fractal Plasma Arcs + Shock Ring!)
+      } else if (type === "moto") {
+        // EMILY — RUGIDO DE MOTO · PISTA LIBRE (Purple Sportbike Blazing Past at 220 km/h!)
+        const V = window.MendozaVFX;
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#e9d5ff";
+        ctx.font = "900 38px 'Cinzel', serif";
+        ctx.shadowColor = "#9333ea"; ctx.shadowBlur = 18;
+        ctx.fillText("🏍️ RUGIDO DE MOTO · 220 KM/H 🔥", midX, 174);
+        ctx.restore();
+        const mp = Math.min(1, Math.max(0, (t - 2.2) / 2.6));
+        const startX = winner.facing === 1 ? leftWorldX - 240 : leftWorldX + worldW + 240;
+        const endX = winner.facing === 1 ? loser.x + 280 : loser.x - 280;
+        const mx = startX + (endX - startX) * mp;
+        const my = floorY - 110;
+        if (V) {
+          V.drawSpeedLines(ctx, worldW, arenaH - topWorldY, loser.x, floorY - 140, "#a855f7", 0.44, t);
+          V.drawGroundDust(ctx, mx - winner.facing * 120, floorY - 6, (t * 2.2) % 1, 1.6);
+        }
+        drawVfx(ctx, "fire", mx - winner.facing * 145, my + 8, 220, t * 5, 0.85);
+        if (FX.moto.complete && FX.moto.naturalWidth) {
+          ctx.save();
+          ctx.translate(mx, my);
+          if (winner.facing === -1) ctx.scale(-1, 1);
+          ctx.drawImage(FX.moto, -185, -95, 370, 190);
+          ctx.restore();
+        }
+        if (t >= 4.2 && V) {
+          V.drawImpactBurst(ctx, loser.x, floorY - 135, ((t - 4.2) * 1.6) % 1, "#a855f7", 1.9, winner.facing);
+        }
+      } else if (type === "siuuu" || type === "volt") {
+        // EMMANUEL — GOLAZO ¡SIUUUUUU! (Stadium Floodlights + Blazing CR7 Shot + ¡SIUUU!)
         const V = window.MendozaVFX;
         if (V) {
           const s = Math.floor(t * 26);
-          V.drawLightningBolt(ctx, winner.x + winner.facing * 50, winner.y - 140, loser.x, floorY - 155, { color: "#38bdf8", width: 5.5, displace: 48, seed: s, branches: 4, alpha: 0.95 });
-          V.drawLightningBolt(ctx, loser.x, topWorldY, loser.x, floorY - 155, { color: "#fde047", width: 4.5, displace: 44, seed: s + 11, branches: 3, alpha: 0.88 });
-          V.drawImpactBurst(ctx, loser.x, floorY - 155, (t * 2.2) % 1, "#38bdf8", 1.5, winner.facing);
+          V.drawSpeedLines(ctx, worldW, arenaH - topWorldY, loser.x, floorY - 155, "#22d3ee", 0.4, t);
+          V.drawLightningBolt(ctx, winner.x + winner.facing * 50, winner.y - 140, loser.x, floorY - 155, { color: "#22d3ee", width: 5.5, displace: 44, seed: s, branches: 4, alpha: 0.92 });
+          V.drawImpactBurst(ctx, loser.x, floorY - 155, (t * 2.1) % 1, "#fde047", 1.7, winner.facing);
         }
-        drawVfx(ctx, "block", loser.x, floorY - 155, 290 + Math.sin(t * 18) * 20, -t * 3, 0.8);
+        // Blazing golden soccer ball flying into rival!
+        const bp = Math.min(1, Math.max(0, (t - 2.6) / 1.8));
+        const bx = winner.x + (loser.x - winner.x) * bp;
+        const by = floorY - 165 - Math.sin(bp * Math.PI) * 95;
+        drawVfx(ctx, "fire", bx, by, 210, t * 6, 0.85);
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.font = "900 54px sans-serif";
+        ctx.fillText("⚽", bx, by + 16);
+        ctx.fillStyle = "#fde047";
+        ctx.font = "900 52px 'Cinzel', serif";
+        ctx.shadowColor = "#0284c7"; ctx.shadowBlur = 22;
+        ctx.fillText(t >= 4.4 ? "⚽ ¡SIUUUUUUUUU! 🔥" : "🇵🇹 ¡CHILENA AL ÁNGULO!", midX, 182);
+        ctx.restore();
       } else if (type === "santiago") {
-        // SAMUEL — ASALTO FANTASMA (Rapid Multi-Angle Sweeping Crimson Blade Storm!)
+        // SAMUEL — ASALTO FANTASMA (Rapid Multi-Angle Sweeping Emerald Blade Storm!)
         const V = window.MendozaVFX;
         for (let i = 0; i < 5; i++) {
           const st = 2.2 + i * 0.75;
@@ -897,65 +998,43 @@
           }
         }
         if (V) V.drawGroundDust(ctx, loser.x, floorY - 6, (t * 1.2) % 1, 1.3);
-      } else if (type === "uvas") {
-        // EMILY — LAS DOCE CAMPANADAS (Midnight Countdown + 12 Glowing Violet Grapes Barrage!)
-        const V = window.MendozaVFX;
-        const count = Math.min(12, Math.max(1, Math.floor((t - 1.6) / 0.38) + 1));
-        ctx.save();
-        ctx.textAlign = "center";
-        ctx.fillStyle = "#e9d5ff";
-        ctx.font = "900 38px 'Cinzel', serif";
-        ctx.shadowColor = "#9333ea"; ctx.shadowBlur = 16;
-        ctx.fillText(`🔔 CAMPANADA ${count} / 12 · ¡FELIZ AÑO!`, midX, 174);
-        for (let i = 0; i < count; i++) {
-          const gp = Math.min(1, ((t - 1.6) - i * 0.32) / 0.55);
-          if (gp < 0) continue;
-          const gx = winner.x + (loser.x - winner.x) * gp;
-          const gy = winner.y - 160 - Math.sin(gp * Math.PI) * 90 + (i % 3 - 1) * 22;
-          const grad = ctx.createRadialGradient(gx - 5, gy - 5, 2, gx, gy, 20);
-          grad.addColorStop(0, "#f5d0fe"); grad.addColorStop(0.5, "#a855f7"); grad.addColorStop(1, "#4c1d95");
-          ctx.fillStyle = grad;
-          ctx.beginPath(); ctx.arc(gx, gy, 18, 0, Math.PI * 2); ctx.fill();
-        }
-        ctx.restore();
-        if (V) V.drawImpactBurst(ctx, loser.x, floorY - 150, (t * 2.4) % 1, "#a855f7", 1.45, winner.facing);
       } else if (type === "hearts") {
-        // CAMILA «WAYA» — ENCANTO MORTAL (Golden Heart Vortex + Diamond Flash!)
+        // CAMILA «WAYA» — TERNURA LETAL · PAZ ZEN (Calm Golden Hearts + Zero Stress!)
         const V = window.MendozaVFX;
         if (V) {
-          V.drawSpeedLines(ctx, worldW, arenaH - topWorldY, loser.x, floorY - 155, "#fbbf24", 0.34, t);
-          V.drawImpactBurst(ctx, loser.x, floorY - 155, (t * 1.9) % 1, "#fbbf24", 1.6, winner.facing);
+          V.drawSpeedLines(ctx, worldW, arenaH - topWorldY, loser.x, floorY - 155, "#fbbf24", 0.28, t);
+          V.drawImpactBurst(ctx, loser.x, floorY - 155, (t * 1.6) % 1, "#fbbf24", 1.5, winner.facing);
         }
         ctx.save();
         ctx.textAlign = "center";
         for (let i = 0; i < 8; i++) {
-          const a = t * 3.5 + i * (Math.PI / 4);
-          const rad = 170 * (1 - p * 0.55);
+          const a = t * 2.6 + i * (Math.PI / 4);
+          const rad = 170 * (1 - p * 0.5);
           ctx.font = "900 34px sans-serif";
           ctx.fillStyle = i % 2 ? "#fde047" : "#fb7185";
           ctx.fillText("💛", loser.x + Math.cos(a) * rad, floorY - 150 + Math.sin(a) * rad * 0.55);
         }
         ctx.fillStyle = "#fde047";
-        ctx.font = "900 38px 'Cinzel', serif";
+        ctx.font = "900 34px 'Cinzel', serif";
         ctx.shadowColor = "#b45309"; ctx.shadowBlur = 14;
-        ctx.fillText("✨ ENCANTO MORTAL · CON CLASE ✨", midX, 174);
+        ctx.fillText("✨ PAZ ZEN · SIN ESTRÉS · CON CARIÑO ✨", midX, 174);
         ctx.restore();
       } else {
-        // SAMANTHA — TURBO-SLALOM EN PATINES (Neon Pink Speed Passes + Spark Trails!)
+        // SAMANTHA — ¡VÁMONOS YA! EN PATINES (Neon Pink Turbo Slalom at 200 km/h!)
         const V = window.MendozaVFX;
         if (V) {
-          V.drawSpeedLines(ctx, worldW, arenaH - topWorldY, loser.x, floorY - 155, "#ec4899", 0.38, t);
+          V.drawSpeedLines(ctx, worldW, arenaH - topWorldY, loser.x, floorY - 155, "#ec4899", 0.42, t);
           V.drawSweepingSlash(ctx, loser.x, floorY - 155, 175, t * 5, t * 5 + 2.9, 0.55, "#ec4899", "#fde047", 28);
           V.drawImpactBurst(ctx, loser.x, floorY - 155, (t * 2.1) % 1, "#ec4899", 1.55, winner.facing);
           V.drawGroundDust(ctx, loser.x, floorY - 6, (t * 1.8) % 1, 1.4);
         }
         drawVfx(ctx, "block", loser.x, floorY - 155, 280 + Math.sin(t * 12) * 22, t * 2.5, 0.72);
         ctx.fillStyle = "#fde047";
-        ctx.font = "900 36px 'Cinzel', serif";
+        ctx.font = "900 38px 'Cinzel', serif";
         ctx.textAlign = "center";
         ctx.shadowColor = "rgba(0,0,0,0.95)";
         ctx.shadowBlur = 12;
-        ctx.fillText(winner.data.fatalityName, midX, 174);
+        ctx.fillText("🛼 ¡VÁMONOS YA! · TENGO AFÁN · 200 KM/H", midX, 174);
         ctx.shadowBlur = 0;
       }
       // Subtle rising embers throughout Act 2 (true viewport coordinates!)

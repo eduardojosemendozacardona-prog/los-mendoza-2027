@@ -912,17 +912,21 @@
     shakeTimer = 0.28;
     superFlashTimer = 0.38;
     SFX.superCast();
+    if (SFX.charVoice) SFX.charVoice(f.data.id, 0.05);
     showSuperBanner(`⚡ ${f.data.name.toUpperCase()}: ${f.data.superName}`);
     addFloater(f.x, f.y - 255, f.data.superQuote, "#fde047", 28);
     spawnParticles(f.x, f.y - 120, f.data.color, 24, 360, f.facing);
 
     const t = f.data.superType;
-    if (t === "chancla") {
+    if (t === "house") {
+      if (SFX.houseCrash) SFX.houseCrash();
+      projectiles.push({ owner: f, x: opp.x, y: 20, vx: 0, vy: 760, r: 58, dmg: 26, custom: "casa", spin: 0, label: "¡CASA NUEVA!", life: 1.4 });
+    } else if (t === "chancla") {
       projectiles.push({ owner: f, x: f.x + f.facing * 60, y: f.y - 145, vx: f.facing * 820, vy: 0, r: 42, dmg: 26, custom: "chancla", spin: 0, label: "¡CHANCLA INFERNAL!", life: 1.8 });
     } else if (t === "whatsapp") {
       f.hp = Math.min(100, f.hp + 12);
       if (SFX.heal) SFX.heal();
-      addFloater(f.x, f.y - 210, "+12 HP · 5:00 A.M.", "#4ade80", 28);
+      addFloater(f.x, f.y - 210, "+12 HP · NOTA DE VOZ", "#4ade80", 28);
       showWaToast();
       for (let i = 0; i < 3; i++) {
         projectiles.push({ owner: f, x: f.x + f.facing * (55 + i * 42), y: f.y - 110 - i * 38, vx: f.facing * (680 + i * 60), vy: 0, r: 30, dmg: 10, custom: "orb", color: "#22c55e", spin: 0, label: "¡BENDICIÓN!", life: 1.8 });
@@ -930,16 +934,17 @@
     } else if (t === "lightning") {
       hazards.push({ owner: f, x: opp.x, timer: 0.28, maxTimer: 0.28, radius: 110, dmg: 26, label: "¡RELÁMPAGO CELESTIAL!" });
     } else if (t === "knee") {
+      if (SFX.sizzle) SFX.sizzle();
       const dx = opp.x - f.x;
       const lunge = Math.max(-410, Math.min(410, dx - f.facing * 95));
       f.x = Math.max(90, Math.min(ARENA_W - 90, f.x + lunge));
       if (Math.abs(opp.x - f.x) < 165 && Math.abs(opp.y - f.y) < 140) {
-        applyHit(f, opp, 28, 440, -340, true, "¡RODILLAZO!", true);
+        applyHit(f, opp, 28, 440, -340, true, "¡ÁCIDO ÚRICO 999!", true);
       } else {
         addFloater(f.x, f.y - 220, "¡FALLÓ EL RODILLAZO!", "#94a3b8", 26);
       }
       scheduleExtra(() => {
-        if (running && f.state !== "ko") addFloater(f.x, f.y - 200, "¡Ay mis rodillas!", "#7dd3fc", 26);
+        if (running && f.state !== "ko") addFloater(f.x, f.y - 200, "¡La cosa es muy difícil!", "#7dd3fc", 26);
       }, 360);
     } else if (t === "teleport") {
       spawnParticles(f.x, f.y - 120, "#ef4444", 20, 300, 0);
@@ -948,34 +953,36 @@
       f.x = Math.max(95, Math.min(ARENA_W - 95, f.x + step));
       f.facing = opp.x >= f.x ? 1 : -1;
       if (Math.abs(opp.x - f.x) < 175 && Math.abs(opp.y - f.y) < 140) {
-        applyHit(f, opp, 24, 340, -340, true, "¡YA VOY SALIENDO!", true);
+        applyHit(f, opp, 24, 340, -340, true, "¡TRAJE EL PAN!", true);
       }
     } else if (t === "dash") {
+      if (f.data.id === "emmanuel" && SFX.siuuuCrowd) SFX.siuuuCrowd();
       f.dashActive = 0.4;
       f.dashHitDone = false;
       f.dashTrailTimer = 0;
       f.vx = f.facing * 980;
+    } else if (t === "moto") {
+      if (SFX.moto) SFX.moto();
+      projectiles.push({ owner: f, x: f.x + f.facing * 70, y: f.y - 125, vx: f.facing * 920, vy: 0, r: 52, dmg: 26, custom: "moto", spin: 0, label: "¡A TODA EN MOTO!", life: 1.5 });
     } else if (t === "books") {
       for (let i = -1; i <= 1; i++) {
         projectiles.push({ owner: f, x: Math.max(90, Math.min(ARENA_W - 90, opp.x + i * 95)), y: 30, vx: 0, vy: 760, r: 34, dmg: 11, custom: "orb", color: "#60a5fa", spin: 0, label: "¡RECUPERACIÓN!", life: 1.5 });
       }
-    } else if (t === "calc") {
-      projectiles.push({ owner: f, x: f.x + f.facing * 60, y: f.y - 140, vx: f.facing * 760, vy: 0, r: 38, dmg: 25, custom: "orb", color: "#14b8a6", spin: 0, label: "¡AUDITORÍA DIAN!", life: 1.8 });
+    } else if (t === "salchipapa" || t === "calc") {
+      if (SFX.sizzle) SFX.sizzle();
+      projectiles.push({ owner: f, x: f.x + f.facing * 60, y: f.y - 140, vx: f.facing * 780, vy: -80, r: 46, dmg: 26, custom: "salchipapa", spin: 0, label: "¡SALCHIPAPA SUPREMA!", life: 1.8 });
     } else if (t === "chorro") {
       shockwaves.push({ owner: f, x: f.x, y: f.y - 120, r: 40, maxR: 380, speed: 980, hitDone: false, dmg: 26, color: "#fde047" });
     } else if (t === "hearts") {
       f.hp = Math.min(100, f.hp + 12);
       if (SFX.heal) SFX.heal();
-      addFloater(f.x, f.y - 210, "+12 HP", "#fde047", 30);
-      projectiles.push({ owner: f, x: f.x + f.facing * 60, y: f.y - 140, vx: f.facing * 780, vy: 0, r: 38, dmg: 22, custom: "orb", color: "#fbbf24", spin: 0, label: "¡DESTELLO DORADO!", life: 1.8 });
-    } else if (t === "uvas") {
-      for (let i = 0; i < 4; i++) {
-        projectiles.push({ owner: f, x: f.x + f.facing * (45 + i * 38), y: f.y - 100 - i * 26, vx: f.facing * (720 + i * 45), vy: -60 + i * 26, r: 28, dmg: 8, custom: "orb", color: "#a855f7", spin: 0, label: "", life: 1.6 });
-      }
-    } else if (t === "bunuelo") {
-      projectiles.push({ owner: f, x: f.x + f.facing * 60, y: f.y - 140, vx: f.facing * 780, vy: -120, r: 44, dmg: 26, custom: "bunuelo", spin: 0, label: "¡BUÑUELO VOLCÁNICO!", life: 1.8 });
+      addFloater(f.x, f.y - 210, "+12 HP · PAZ ZEN", "#fde047", 30);
+      projectiles.push({ owner: f, x: f.x + f.facing * 60, y: f.y - 140, vx: f.facing * 780, vy: 0, r: 38, dmg: 22, custom: "orb", color: "#fbbf24", spin: 0, label: "¡TERNURA LETAL!", life: 1.8 });
+    } else if (t === "avengers" || t === "bunuelo") {
+      if (SFX.shieldClang) SFX.shieldClang();
+      projectiles.push({ owner: f, x: f.x + f.facing * 60, y: f.y - 130, vx: f.facing * 860, vy: 0, r: 46, dmg: 26, custom: "shield", spin: 0, label: "¡VENGADORES UNIDOS!", life: 1.7 });
     } else {
-      // Eduardo: AI Neural Beam!
+      // Eduardo: AI Neural Beam — Las máquinas dominarán el mundo!
       if (SFX.laserBlast) SFX.laserBlast();
       const bx = f.facing === 1 ? f.x + 50 : 0;
       const bw = f.facing === 1 ? ARENA_W - bx : f.x - 50;
@@ -983,7 +990,7 @@
       const inFront = (f.facing === 1 && opp.x > f.x) || (f.facing === -1 && opp.x < f.x);
       const hitHeight = opp.y > f.y - 165;
       if (inFront && hitHeight) {
-        applyHit(f, opp, 26, 420, -300, true, "¡RAYO NEURONAL IA!", true);
+        applyHit(f, opp, 26, 420, -300, true, "¡LAS MÁQUINAS DOMINAN!", true);
       }
     }
     updateHud();
@@ -1998,6 +2005,17 @@
       } else if (pr.custom === "bunuelo" && fxAssets.bunuelo && fxAssets.bunuelo.complete && fxAssets.bunuelo.naturalWidth) {
         ctx.rotate(pr.spin * 0.5);
         ctx.drawImage(fxAssets.bunuelo, -54, -54, 108, 108);
+      } else if (pr.custom === "casa" && fxAssets.casa && fxAssets.casa.complete && fxAssets.casa.naturalWidth) {
+        ctx.drawImage(fxAssets.casa, -72, -78, 144, 156);
+      } else if (pr.custom === "salchipapa" && fxAssets.salchipapa && fxAssets.salchipapa.complete && fxAssets.salchipapa.naturalWidth) {
+        ctx.rotate(pr.spin * 0.35);
+        ctx.drawImage(fxAssets.salchipapa, -68, -46, 136, 92);
+      } else if (pr.custom === "moto" && fxAssets.moto && fxAssets.moto.complete && fxAssets.moto.naturalWidth) {
+        if (pr.vx < 0) ctx.scale(-1, 1);
+        ctx.drawImage(fxAssets.moto, -96, -50, 192, 100);
+      } else if (pr.custom === "shield" && fxAssets.shield && fxAssets.shield.complete && fxAssets.shield.naturalWidth) {
+        ctx.rotate(pr.spin * 0.9);
+        ctx.drawImage(fxAssets.shield, -56, -56, 112, 112);
       } else {
         const col = pr.color || "#fbbf24";
         const g = ctx.createRadialGradient(0, 0, 4, 0, 0, pr.r + 12);

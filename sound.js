@@ -48,6 +48,26 @@
     sfx_electric:     "assets/audio/sfx_electric.mp3",
     sfx_dash:         "assets/audio/sfx_dash.mp3",
     sfx_breaker:      "assets/audio/sfx_breaker.mp3",
+    sfx_sizzle:       "assets/audio/sfx_sizzle.mp3",
+    sfx_moto:         "assets/audio/sfx_moto.mp3",
+    sfx_siuuu_crowd:  "assets/audio/sfx_siuuu_crowd.mp3",
+    sfx_shield_clang: "assets/audio/sfx_shield_clang.mp3",
+    sfx_house_crash:  "assets/audio/sfx_house_crash.mp3",
+    voice_char_sergina:          "assets/audio/voice_char_sergina.mp3",
+    voice_char_julieta:          "assets/audio/voice_char_julieta.mp3",
+    voice_char_sandra:           "assets/audio/voice_char_sandra.mp3",
+    voice_char_carlos:           "assets/audio/voice_char_carlos.mp3",
+    voice_char_nataly:           "assets/audio/voice_char_nataly.mp3",
+    voice_char_samantha:         "assets/audio/voice_char_samantha.mp3",
+    voice_char_la_profe:         "assets/audio/voice_char_la_profe.mp3",
+    voice_char_dania:            "assets/audio/voice_char_dania.mp3",
+    voice_char_chorrocientosmil: "assets/audio/voice_char_chorrocientosmil.mp3",
+    voice_char_camila_waya:      "assets/audio/voice_char_camila_waya.mp3",
+    voice_char_eduardo:          "assets/audio/voice_char_eduardo.mp3",
+    voice_char_emily:            "assets/audio/voice_char_emily.mp3",
+    voice_char_emmanuel:         "assets/audio/voice_char_emmanuel.mp3",
+    voice_char_martin:           "assets/audio/voice_char_martin.mp3",
+    voice_char_santiago:         "assets/audio/voice_char_santiago.mp3",
     sfx_punch_1:      "assets/audio/sfx_punch_1.mp3",
     sfx_punch_2:      "assets/audio/sfx_punch_2.mp3",
     sfx_punch_3:      "assets/audio/sfx_punch_3.mp3",
@@ -632,6 +652,16 @@
     boneSnap() {
       playSample("sfx_xray", { vol: 0.8, rate: 1.35 });
     },
+    charVoice(id, delay = 0) {
+      if (!id) return;
+      duckMusic(2.2, 0.22);
+      playSample(`voice_char_${id}`, { vol: 1.0, isVoice: true, delay });
+    },
+    sizzle() { playSample("sfx_sizzle", { vol: 0.82 }); },
+    moto() { playSample("sfx_moto", { vol: 0.92 }); },
+    siuuuCrowd() { playSample("sfx_siuuu_crowd", { vol: 0.92 }); },
+    shieldClang() { playSample("sfx_shield_clang", { vol: 0.92, rate: jitter(1.0, 0.06) }); },
+    houseCrash() { playSample("sfx_house_crash", { vol: 1.0 }); },
 
     // Real Shao Kahn Studio Announcer Clips!
     gong(roundOrFight) {
