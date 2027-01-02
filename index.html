@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Teko:wght@600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20" />
+  <link rel="stylesheet" href="styles.css?v=21" />
 </head>
 <body>
   <div id="app">
@@ -35,7 +35,7 @@
       <!-- Mode & CPU Difficulty -->
       <section class="mode-row">
         <button class="mode-btn active" data-mode="cpu" type="button">⚔️ 1P vs CPU</button>
-        <button class="mode-btn" data-mode="2p" type="button">🔥 2P (Mismo PC)</button>
+        <button id="btnMode2P" class="mode-btn" data-mode="2p" type="button">🔥 2P (Mismo PC)</button>
         <select id="cpuDiff" class="diff-select" aria-label="Dificultad CPU">
           <option value="easy">🟡 Novato</option>
           <option value="normal" selected>🔥 Guerrero</option>
@@ -180,18 +180,18 @@
 
       <!-- Touch Arcade Controls (Mobile & Tablet) -->
       <div id="touchPad" class="touch-pad">
-        <div class="pad-left">
-          <button class="pad-btn" data-act="left" type="button">◀</button>
+        <div class="pad-left" id="dpadZone">
           <button class="pad-btn pad-jump" data-act="jump" type="button">▲<span>Saltar</span></button>
+          <button class="pad-btn pad-dir-l" data-act="left" type="button">◀<span>Izq</span></button>
           <button class="pad-btn pad-crouch" data-act="crouch" type="button">▼<span>Agachar</span></button>
-          <button class="pad-btn" data-act="right" type="button">▶</button>
+          <button class="pad-btn pad-dir-r" data-act="right" type="button">▶<span>Der</span></button>
         </div>
         <div class="pad-right">
           <button class="pad-btn pad-punch" data-act="punch" type="button">👊<span>Puño</span></button>
           <button class="pad-btn pad-kick" data-act="kick" type="button">🦵<span>Patada</span></button>
           <button class="pad-btn pad-uppercut" data-act="uppercut" type="button">🔥<span>Gancho</span></button>
-          <button class="pad-btn pad-special" data-act="special" type="button">✨<span>Especial</span></button>
-          <button class="pad-btn pad-block" data-act="block" type="button">🛡️<span>Cubrir</span></button>
+          <button id="btnSpecialTouch" class="pad-btn pad-special" data-act="special" type="button">✨<span>Especial</span></button>
+          <button id="btnBlockTouch" class="pad-btn pad-block" data-act="block" type="button">🛡️<span>Cubrir</span></button>
           <button class="pad-btn pad-sweep" data-act="sweep" type="button">💥<span>Barrida</span></button>
           <button id="btnSuperTouch" class="pad-btn pad-super" data-act="super" type="button">⚡<span>SÚPER</span></button>
         </div>
@@ -236,10 +236,10 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" defer></script>
-  <script src="characters.js?v=20"></script>
-  <script src="sound.js?v=20"></script>
-  <script src="vfx.js?v=20"></script>
-  <script src="fatalities.js?v=20"></script>
-  <script src="game.js?v=20"></script>
+  <script src="characters.js?v=21"></script>
+  <script src="sound.js?v=21"></script>
+  <script src="vfx.js?v=21"></script>
+  <script src="fatalities.js?v=21"></script>
+  <script src="game.js?v=21"></script>
 </body>
 </html>

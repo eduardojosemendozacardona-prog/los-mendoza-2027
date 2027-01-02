@@ -413,18 +413,19 @@
       ctx.stroke();
     });
 
-    // Crisp typography
+    // Crisp typography (clamped to panel width for mobile portrait!)
+    const maxW = Math.max(80, w - 24);
     ctx.shadowBlur = 8;
     ctx.textAlign = "center";
     ctx.font = "900 18px 'Cinzel', serif";
     ctx.fillStyle = accentColor;
-    ctx.fillText(title, x + w * 0.5, y + 28);
+    ctx.fillText(title, x + w * 0.5, y + 28, maxW);
 
     lines.forEach((ln, idx) => {
       ctx.font = ln.font || "700 18px 'Teko', sans-serif";
       ctx.fillStyle = ln.color || "#f8fafc";
       ctx.shadowColor = ln.glow || "rgba(0,0,0,0.9)";
-      ctx.fillText(ln.text, x + w * 0.5, y + 54 + idx * 24);
+      ctx.fillText(ln.text, x + w * 0.5, y + 54 + idx * 24, maxW);
     });
     ctx.restore();
   }

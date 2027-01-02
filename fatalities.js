@@ -344,40 +344,53 @@
     return { zoomMul: 1.06, focusX: (winner.x + loser.x) * 0.5 };
   }
 
-  function drawWinnerCutIn(ctx, winner, t, midX) {
+  // Clamps any panel/card width and x-position inside the visible camera viewport (prevents portrait clipping!)
+  function fitPanel(cx, w, leftWorldX, worldW, pad = 14) {
+    const effW = Math.min(w, Math.max(180, worldW - pad * 2));
+    const minX = leftWorldX + pad;
+    const maxX = leftWorldX + worldW - pad - effW;
+    const x = maxX < minX ? leftWorldX + (worldW - effW) * 0.5 : Math.max(minX, Math.min(maxX, cx - effW * 0.5));
+    return { x, w: effW, cx: x + effW * 0.5 };
+  }
+
+  function drawWinnerCutIn(ctx, winner, t, midX, leftWorldX, topWorldY, worldW) {
     const arts = window.MENDOZA_FATALITY_ARTS || {};
     const splash = arts[winner.data.id];
     const p = Math.min(1, t / 0.28);
     const ease = 1 - Math.pow(1 - p, 3);
     const fadeOut = t > 1.25 ? Math.max(0, 1 - (t - 1.25) / 0.25) : 1;
     const ft = winner.data.fatalityType || winner.data.superType;
+    const viewCX = leftWorldX + worldW * 0.5;
+    const isNarrow = worldW < 760;
+    const textMaxW = Math.max(200, worldW - 36);
 
     // FULL WIDESCREEN CINEMATIC SPLASH ART (Eduardo, Sergina, etc.) + Live Additive VFX on top!
     if (splash && splash.complete && splash.naturalWidth > 0) {
       ctx.save();
       ctx.globalAlpha = Math.min(1, p * 1.6) * fadeOut;
       const zoom = 1.02 + t * 0.08;
-      const w = 1220 * zoom;
-      const h = 686 * zoom;
-      ctx.drawImage(splash, midX - w * 0.5, 360 - h * 0.5, w, h);
+      const baseH = isNarrow ? 540 : 686;
+      const h = baseH * zoom;
+      const w = h * (16 / 9);
+      ctx.drawImage(splash, viewCX - w * 0.5, 360 - h * 0.5, w, h);
 
       // Live animated additive VFX overlay over the splash art!
-      drawVfx(ctx, ft === "ai" ? "lightning" : "spark", midX - 240, 290, 340 + Math.sin(t * 14) * 30, t * 1.5, 0.55 * fadeOut);
-      drawVfx(ctx, "spark", midX + 310, 230, 260, -t * 1.8, 0.45 * fadeOut);
+      drawVfx(ctx, ft === "ai" ? "lightning" : "spark", viewCX - Math.min(240, worldW * 0.3), 290, 340 + Math.sin(t * 14) * 30, t * 1.5, 0.55 * fadeOut);
+      drawVfx(ctx, "spark", viewCX + Math.min(310, worldW * 0.32), 230, 260, -t * 1.8, 0.45 * fadeOut);
 
       // Deep bottom cinema gradient
       const vig = ctx.createLinearGradient(0, 410, 0, 640);
       vig.addColorStop(0, "rgba(0,0,0,0)");
       vig.addColorStop(1, "rgba(6,4,12,0.92)");
       ctx.fillStyle = vig;
-      ctx.fillRect(midX - 660, 410, 1320, 230);
+      ctx.fillRect(leftWorldX - 30, 410, worldW + 60, 240);
 
       ctx.textAlign = "center";
       ctx.fillStyle = "#fde047";
-      ctx.font = "900 30px 'Cinzel', serif";
+      ctx.font = `900 ${isNarrow ? 24 : 30}px 'Cinzel', serif`;
       ctx.shadowColor = "rgba(0,0,0,0.95)";
       ctx.shadowBlur = 16;
-      ctx.fillText(`${winner.data.name.toUpperCase()} · ${winner.data.fatalityName}`, midX, 556);
+      ctx.fillText(`${winner.data.name.toUpperCase()} · ${winner.data.fatalityName}`, viewCX, 556, textMaxW);
       ctx.restore();
       return;
     }
@@ -385,108 +398,147 @@
     // HIGH-IMPACT COMPOSITE CINEMA CUT-IN (using real VFX textures, god-rays & big fighter portrait!)
     const imgs = window.MENDOZA_CUTIN_IMGS || {};
     const img = imgs[winner.data.id];
-    const bandY = 158;
-    const bandH = 304;
-    const slideX = (1 - ease) * (-460 * winner.facing);
+    const bandY = isNarrow ? Math.max(topWorldY + 64, 128) : 158;
+    const bandH = isNarrow ? 390 : 304;
+    const slideX = (1 - ease) * (-(isNarrow ? 260 : 460) * winner.facing);
 
     ctx.save();
     ctx.globalAlpha = fadeOut;
 
-    // Rich volcanic/storm gradient backdrop
-    const bg = ctx.createLinearGradient(midX - 620, bandY, midX + 620, bandY + bandH);
+    // Rich volcanic/storm gradient backdrop across full visible viewport
+    const bg = ctx.createLinearGradient(leftWorldX, bandY, leftWorldX + worldW, bandY + bandH);
     bg.addColorStop(0, "rgba(5, 3, 10, 0.98)");
     bg.addColorStop(0.45, winner.data.color + "77");
     bg.addColorStop(0.8, "rgba(18, 6, 14, 0.96)");
     bg.addColorStop(1, "rgba(5, 3, 10, 0.98)");
     ctx.fillStyle = bg;
-    ctx.fillRect(midX - 660, bandY, 1320, bandH);
+    ctx.fillRect(leftWorldX - 30, bandY, worldW + 60, bandH);
 
     // Volumetric god-rays + giant additive VFX explosion behind the character!
-    drawGodRays(ctx, midX - 210, bandY + bandH * 0.5, winner.data.color, t * 2, 12, 460, 0.28);
+    const fxCX = isNarrow ? viewCX : viewCX - 210;
+    const fxCY = isNarrow ? bandY + 135 : bandY + bandH * 0.5;
+    drawGodRays(ctx, fxCX, fxCY, winner.data.color, t * 2, 12, isNarrow ? 340 : 460, 0.28);
     const vfxKind = (ft === "chancla" || ft === "bunuelo" || ft === "knee") ? "fire"
       : (ft === "lightning" || ft === "volt" || ft === "ai") ? "lightning"
       : (ft === "teleport" || ft === "santiago") ? "slash" : "spark";
-    drawVfx(ctx, vfxKind, midX - 210 + slideX * 0.5, bandY + 148, 420 + Math.sin(t * 16) * 24, t * 1.4, 0.85 * fadeOut);
-    drawVfx(ctx, "slash", midX + 120, bandY + 150, 520, -0.25, 0.5 * fadeOut);
+    drawVfx(ctx, vfxKind, fxCX + slideX * 0.5, fxCY, isNarrow ? 320 : 420 + Math.sin(t * 16) * 24, t * 1.4, 0.85 * fadeOut);
+    drawVfx(ctx, "slash", isNarrow ? viewCX : viewCX + 120, bandY + 150, isNarrow ? 380 : 520, -0.25, 0.5 * fadeOut);
 
     // Metallic gold top & bottom bevel rails
     const rail = ctx.createLinearGradient(0, bandY, 0, bandY + 8);
     rail.addColorStop(0, "#fef08a");
     rail.addColorStop(1, "#b45309");
     ctx.fillStyle = rail;
-    ctx.fillRect(midX - 660, bandY, 1320, 6);
-    ctx.fillRect(midX - 660, bandY + bandH - 6, 1320, 6);
+    ctx.fillRect(leftWorldX - 30, bandY, worldW + 60, 6);
+    ctx.fillRect(leftWorldX - 30, bandY + bandH - 6, worldW + 60, 6);
 
-    // Giant Portrait with dramatic rim glow (clean top headroom, never clips forehead!)
-    const px = midX - 235 + slideX;
-    if (img && img.complete && img.naturalWidth > 0) {
-      ctx.save();
-      ctx.shadowColor = winner.data.color;
-      ctx.shadowBlur = 32;
-      ctx.drawImage(img, px - 138, bandY + 22, 276, 276);
-      ctx.restore();
+    if (isNarrow) {
+      // Compact vertical portrait stack so nothing ever clips on 360px/390px mobile!
+      const pSz = Math.min(200, worldW * 0.44);
+      if (img && img.complete && img.naturalWidth > 0) {
+        ctx.save();
+        ctx.shadowColor = winner.data.color;
+        ctx.shadowBlur = 26;
+        ctx.drawImage(img, viewCX - pSz * 0.5 + slideX * 0.4, bandY + 14, pSz, pSz);
+        ctx.restore();
+      }
+      ctx.textAlign = "center";
+      ctx.shadowColor = "rgba(0,0,0,0.92)";
+      ctx.shadowBlur = 10;
+      ctx.fillStyle = "#fde047";
+      ctx.font = "900 18px 'Plus Jakarta Sans', sans-serif";
+      ctx.fillText(`${winner.data.emblem || "🩸"} ${winner.data.fatalityTag || winner.data.fatalityName}`, viewCX, bandY + pSz + 40, textMaxW);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "900 38px 'Cinzel', serif";
+      ctx.fillText(winner.data.name.toUpperCase(), viewCX, bandY + pSz + 84, textMaxW);
+
+      ctx.fillStyle = "#fecaca";
+      ctx.font = "800 17px 'Plus Jakarta Sans', sans-serif";
+      ctx.fillText(winner.data.superQuote, viewCX, bandY + pSz + 116, textMaxW);
+
+      const rp = fitPanel(viewCX, 290, leftWorldX, worldW, 20);
+      drawGlassPanel(ctx, rp.x, bandY + pSz + 130, rp.w, 38, 10, "rgba(24,14,28,0.92)", "rgba(8,5,12,0.96)", winner.data.color, 14);
+      ctx.fillStyle = "#fef08a";
+      ctx.font = "800 14px 'Plus Jakarta Sans', sans-serif";
+      ctx.fillText(winner.data.role.toUpperCase(), rp.cx, bandY + pSz + 154, rp.w - 18);
+    } else {
+      // Widescreen desktop / landscape layout
+      const px = viewCX - 235 + slideX;
+      if (img && img.complete && img.naturalWidth > 0) {
+        ctx.save();
+        ctx.shadowColor = winner.data.color;
+        ctx.shadowBlur = 32;
+        ctx.drawImage(img, px - 138, bandY + 22, 276, 276);
+        ctx.restore();
+      }
+
+      const tx = viewCX + 175 - slideX * 0.35;
+      const rightMaxW = Math.max(240, worldW * 0.46);
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#fde047";
+      ctx.font = "900 22px 'Plus Jakarta Sans', sans-serif";
+      ctx.shadowColor = "rgba(0,0,0,0.9)";
+      ctx.shadowBlur = 10;
+      ctx.fillText(`${winner.data.emblem || "🩸"} ${winner.data.fatalityTag || winner.data.fatalityName}`, tx, bandY + 84, rightMaxW);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "900 50px 'Cinzel', serif";
+      ctx.fillText(winner.data.name.toUpperCase(), tx, bandY + 150, rightMaxW);
+
+      ctx.fillStyle = "#fecaca";
+      ctx.font = "800 21px 'Plus Jakarta Sans', sans-serif";
+      ctx.fillText(winner.data.superQuote, tx, bandY + 198, rightMaxW);
+
+      drawGlassPanel(ctx, tx - 165, bandY + 218, 330, 42, 10, "rgba(24,14,28,0.92)", "rgba(8,5,12,0.96)", winner.data.color, 14);
+      ctx.fillStyle = "#fef08a";
+      ctx.font = "800 15px 'Plus Jakarta Sans', sans-serif";
+      ctx.fillText(winner.data.role.toUpperCase(), tx, bandY + 244, 310);
     }
-
-    // Metallic 3D typography on the right
-    const tx = midX + 175 - slideX * 0.35;
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#fde047";
-    ctx.font = "900 22px 'Plus Jakarta Sans', sans-serif";
-    ctx.shadowColor = "rgba(0,0,0,0.9)";
-    ctx.shadowBlur = 10;
-    ctx.fillText(`${winner.data.emblem || "🩸"} ${winner.data.fatalityTag || winner.data.fatalityName}`, tx, bandY + 84);
-
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "900 50px 'Cinzel', serif";
-    ctx.fillText(winner.data.name.toUpperCase(), tx, bandY + 150);
-
-    ctx.fillStyle = "#fecaca";
-    ctx.font = "800 21px 'Plus Jakarta Sans', sans-serif";
-    ctx.fillText(winner.data.superQuote, tx, bandY + 198);
-
-    drawGlassPanel(ctx, tx - 165, bandY + 218, 330, 42, 10, "rgba(24,14,28,0.92)", "rgba(8,5,12,0.96)", winner.data.color, 14);
-    ctx.fillStyle = "#fef08a";
-    ctx.font = "800 15px 'Plus Jakarta Sans', sans-serif";
-    ctx.fillText(winner.data.role.toUpperCase(), tx, bandY + 244);
 
     ctx.restore();
   }
 
-  function drawLoserPanicCard(ctx, winner, loser, t, leftWorldX, worldW) {
+  function drawLoserPanicCard(ctx, winner, loser, t, leftWorldX, topWorldY, worldW) {
     if (t < 1.75 || t > 5.05) return;
     const imgs = window.MENDOZA_CUTIN_IMGS || {};
     const img = imgs[loser.data.id];
     if (!img || !img.complete || !img.naturalWidth) return;
 
     const p = Math.min(1, (t - 1.75) / 0.25);
-    const cardW = 166;
-    const cardH = 180;
+    const isNarrow = worldW < 760;
+    const cardW = isNarrow ? 104 : 166;
+    const cardH = isNarrow ? 114 : 180;
     const isRight = loser.x >= winner.x;
-    const baseX = isRight ? Math.min(leftWorldX + worldW - cardW - 22, 1088) : Math.max(leftWorldX + 22, 26);
-    const baseY = 128;
-    const shakeX = Math.sin(t * 54) * 3.8;
-    const shakeY = Math.cos(t * 46) * 2.6;
+    const baseX = isRight
+      ? Math.min(leftWorldX + worldW - cardW - (isNarrow ? 10 : 22), 1088)
+      : Math.max(leftWorldX + (isNarrow ? 10 : 22), 26);
+    // On narrow portrait screens, tuck panic card cleanly into the upper sky area above central Fatality panels!
+    const baseY = isNarrow ? Math.max(topWorldY + 14, 16) : 128;
+    const shakeX = Math.sin(t * 54) * (isNarrow ? 2.4 : 3.8);
+    const shakeY = Math.cos(t * 46) * (isNarrow ? 1.8 : 2.6);
 
     ctx.save();
     ctx.globalAlpha = p;
     ctx.translate(baseX + shakeX, baseY + shakeY);
 
-    drawGlassPanel(ctx, 0, 0, cardW, cardH, 12, "rgba(69,10,10,0.95)", "rgba(18,4,8,0.97)", "#ef4444", 18);
+    drawGlassPanel(ctx, 0, 0, cardW, cardH, isNarrow ? 9 : 12, "rgba(69,10,10,0.95)", "rgba(18,4,8,0.97)", "#ef4444", isNarrow ? 12 : 18);
 
     ctx.save();
-    drawRoundRect(ctx, 6, 6, cardW - 12, cardH - 42, 8);
+    drawRoundRect(ctx, 5, 5, cardW - 10, cardH - (isNarrow ? 30 : 42), 6);
     ctx.clip();
     ctx.filter = "contrast(1.22) saturate(1.3) sepia(0.24) hue-rotate(-18deg)";
-    ctx.drawImage(img, 4, 2, cardW - 8, cardH - 36);
+    ctx.drawImage(img, 3, 2, cardW - 6, cardH - (isNarrow ? 26 : 36));
     ctx.restore();
 
+    const footH = isNarrow ? 22 : 28;
     ctx.fillStyle = "#dc2626";
-    drawRoundRect(ctx, 5, cardH - 34, cardW - 10, 28, 6);
+    drawRoundRect(ctx, 4, cardH - footH - 4, cardW - 8, footH, 5);
     ctx.fill();
     ctx.fillStyle = "#fef08a";
-    ctx.font = "900 13px 'Plus Jakarta Sans', sans-serif";
+    ctx.font = `900 ${isNarrow ? 10 : 13}px 'Plus Jakarta Sans', sans-serif`;
     ctx.textAlign = "center";
-    ctx.fillText(winner.data.panicText || "¡NOOO!", cardW * 0.5, cardH - 15);
+    ctx.fillText(winner.data.panicText || "¡NOOO!", cardW * 0.5, cardH - (isNarrow ? 11 : 15), cardW - 12);
     ctx.restore();
   }
 
@@ -530,7 +582,7 @@
     skates: ["«¡VÁMONOS YA!» EN PATINES", "ATROPELLO CON AFÁN A 180 KM/H"]
   };
 
-  function drawVictimDrama(ctx, loser, type, t) {
+  function drawVictimDrama(ctx, loser, type, t, leftWorldX, worldW) {
     if (type === "teleport" && t < 5.05) return; // Nataly tiene su propia escena de aburrimiento
     const bx = loser.x;
     const by = loser.y - 255 + Math.sin(t * 9) * 5;
@@ -545,15 +597,16 @@
       ctx.textAlign = "center";
       ctx.fillText(i % 2 === 0 ? "★" : "💧", sx, sy);
     }
-    // Comic reaction speech bubble
+    // Comic reaction speech bubble (clamped inside visible mobile viewport!)
     const txt = VICTIM_DRAMA[type] || "¡NO PUEDE SER!";
     ctx.font = "800 15px 'Plus Jakarta Sans', sans-serif";
-    const tw = Math.min(270, Math.max(150, ctx.measureText(txt).width + 28));
-    drawGlassPanel(ctx, bx - tw * 0.5, by - 22, tw, 36, 12, "rgba(15,23,42,0.92)", "rgba(30,41,59,0.95)", "#f87171", 10);
+    const desiredW = Math.min(270, Math.max(150, ctx.measureText(txt).width + 28));
+    const bp = fitPanel(bx, desiredW, leftWorldX, worldW, 10);
+    drawGlassPanel(ctx, bp.x, by - 22, bp.w, 36, 12, "rgba(15,23,42,0.92)", "rgba(30,41,59,0.95)", "#f87171", 10);
     ctx.fillStyle = "#fef08a";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(txt, bx, by - 4);
+    ctx.fillText(txt, bp.cx, by - 4, bp.w - 16);
     ctx.restore();
   }
 
@@ -563,6 +616,9 @@
     const midX = (type === "teleport" && t >= 1.6 && t < 5.05)
       ? (loser.x - winner.facing * 95)
       : (winner.x + loser.x) * 0.5;
+    const viewCX = leftWorldX + worldW * 0.5;
+    const titleX = worldW < 760 ? viewCX : midX;
+    const maxTitleW = Math.max(220, worldW - 28);
 
     // Dramatic storm blackout over sunlit Melgar street!
     const dark = t < 9.1 ? Math.min(0.68, t * 0.8) : 0.74;
@@ -580,7 +636,7 @@
 
     // ================= ACT 1 (0.0s -> 1.6s): CINEMATIC SPLASH ART / HIGH-IMPACT CUT-IN =================
     if (t < 1.6) {
-      drawWinnerCutIn(ctx, winner, t, midX);
+      drawWinnerCutIn(ctx, winner, t, midX, leftWorldX, topWorldY, worldW);
     }
 
     // ================= ACT 2 (1.6s -> 6.8s): TEXTURED, VOLUMETRIC, STORY-DRIVEN FATALITY SET-PIECES =================
@@ -589,8 +645,8 @@
       // Ambient volumetric rays & ground dust haze for real cinematic depth
       drawGodRays(ctx, midX, 240, winner.data.color, t, 10, 560, 0.15);
       drawVfx(ctx, "dust", loser.x, floorY - 35, 320 + Math.sin(t * 4) * 20, 0, 0.28);
-      drawLoserPanicCard(ctx, winner, loser, t, leftWorldX, worldW);
-      drawVictimDrama(ctx, loser, type, t);
+      drawLoserPanicCard(ctx, winner, loser, t, leftWorldX, topWorldY, worldW);
+      drawVictimDrama(ctx, loser, type, t, leftWorldX, worldW);
 
       if (type === "whatsapp") {
         // SERGINA — NOTA DE VOZ DE LAS 5:00 A.M. (Real Animated WhatsApp Voice Note Waveform + Blessings!)
@@ -599,34 +655,35 @@
         ctx.textAlign = "center";
         ctx.shadowColor = "rgba(0,0,0,0.95)";
         ctx.shadowBlur = 14;
-        ctx.fillText("05:00 A.M. · NOTA DE VOZ DE SERGINA", midX, 162);
+        ctx.fillText("05:00 A.M. · NOTA DE VOZ DE SERGINA", titleX, 162, maxTitleW);
         ctx.shadowBlur = 0;
 
-        // Animated WhatsApp Voice Note Player Card
-        const vx = midX - 245, vy = 186, vw = 490, vh = 96;
+        // Animated WhatsApp Voice Note Player Card (clamped to viewport!)
+        const vp = fitPanel(titleX, 490, leftWorldX, worldW, 14);
+        const vx = vp.x, vy = 186, vw = vp.w, vh = 96;
         drawGlassPanel(ctx, vx, vy, vw, vh, 18, "rgba(13, 148, 106, 0.96)", "rgba(6, 78, 59, 0.98)", "#4ade80", 24);
         ctx.save();
         ctx.fillStyle = "#4ade80";
-        ctx.beginPath(); ctx.arc(vx + 40, vy + 38, 20, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(vx + 36, vy + 38, 18, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = "#052e16";
-        ctx.beginPath(); ctx.moveTo(vx + 35, vy + 29); ctx.lineTo(vx + 50, vy + 38); ctx.lineTo(vx + 35, vy + 47); ctx.closePath(); ctx.fill();
-        const bars = 26;
+        ctx.beginPath(); ctx.moveTo(vx + 31, vy + 30); ctx.lineTo(vx + 45, vy + 38); ctx.lineTo(vx + 31, vy + 46); ctx.closePath(); ctx.fill();
+        const bars = Math.max(10, Math.floor((vw - 92) / 14));
         const prog = Math.min(1, (t - 1.6) / 4.2);
         for (let b = 0; b < bars; b++) {
-          const bh = 8 + Math.abs(Math.sin(t * 9 + b * 0.7)) * 24;
-          const bx = vx + 74 + b * 14;
+          const bh = 8 + Math.abs(Math.sin(t * 9 + b * 0.7)) * 22;
+          const bx = vx + 68 + b * 14;
           ctx.fillStyle = (b / bars) <= prog ? "#fde047" : "rgba(187, 247, 208, 0.45)";
           ctx.fillRect(bx, vy + 38 - bh * 0.5, 8, bh);
         }
         ctx.fillStyle = "#ffffff";
         ctx.font = "800 15px 'Plus Jakarta Sans', sans-serif";
         ctx.textAlign = "left";
-        ctx.fillText("🎤 «Buenos días, Dios y la Virgencita me los libre de todo mal...»", vx + 18, vy + 78);
+        ctx.fillText("🎤 «Buenos días, Dios y la Virgencita me los libre de todo mal...»", vx + 16, vy + 78, vw - 32);
         ctx.fillStyle = "#bbf7d0";
         ctx.font = "700 13px monospace";
         ctx.textAlign = "right";
         const sec = Math.min(7, Math.max(1, Math.floor((t - 1.6) * 1.4) + 1));
-        ctx.fillText(`0:0${sec} · 5:00 a. m. ✓✓`, vx + vw - 16, vy + 24);
+        ctx.fillText(`0:0${sec} · 5:00 a. m. ✓✓`, vx + vw - 14, vy + 22, vw * 0.45);
         ctx.restore();
 
         if (t >= 4.4) {
@@ -648,7 +705,7 @@
         ctx.fillStyle = "#fde047";
         ctx.font = "900 32px 'Cinzel', serif";
         ctx.shadowColor = "rgba(0,0,0,0.95)"; ctx.shadowBlur = 14;
-        ctx.fillText("«¡ESTO SOLO ME PASA A MÍ O AL CHAVO DEL 8!»", midX, 168);
+        ctx.fillText("«¡ESTO SOLO ME PASA A MÍ O AL CHAVO DEL 8!»", titleX, 168, maxTitleW);
         ctx.restore();
 
         const dropP = Math.max(0, Math.min(1, (t - 2.6) / 1.8));
@@ -696,7 +753,8 @@
               ? { text: "> DOMINIO IA ACTIVADO: DELETE RIVAL.EXE", color: "#f87171", font: "700 22px 'Teko', sans-serif" }
               : { text: "CONECTANDO RED NEURONAL EN LA SULTANA...", color: "#bae6fd", font: "700 20px 'Teko', sans-serif" }
           ];
-          V.drawHoloPanel(ctx, midX - 260, 148, 520, 98, "#38bdf8", "LAS MÁQUINAS DOMINARÁN EL MUNDO", holoLines, t);
+          const hp = fitPanel(titleX, 520, leftWorldX, worldW, 14);
+          V.drawHoloPanel(ctx, hp.x, 148, hp.w, 98, "#38bdf8", "LAS MÁQUINAS DOMINARÁN EL MUNDO", holoLines, t);
         }
         if (V && t >= 2.2) {
           const s = Math.floor(t * 24);
@@ -723,7 +781,7 @@
         ctx.textAlign = "center";
         ctx.shadowColor = "rgba(0,0,0,0.95)";
         ctx.shadowBlur = 14;
-        ctx.fillText("¡JUICIO FINAL EN LA SULTANA!", midX, 174);
+        ctx.fillText("¡JUICIO FINAL EN LA SULTANA!", titleX, 174, maxTitleW);
         ctx.shadowBlur = 0;
         drawVfx(ctx, "block", winner.x, winner.y - 255, 145, t * 3, 0.8);
         for (let b = -1; b <= 1; b++) {
@@ -754,21 +812,24 @@
           drawVfx(ctx, "fire", midX, ay + 20, 260, t * 3, 0.65);
           ctx.drawImage(FX.asado, midX - 145, ay - 92, 290, 184);
         }
-        drawGlassPanel(ctx, midX - 220, 148, 440, 82, 14, "rgba(45, 12, 8, 0.95)", "rgba(18, 4, 4, 0.98)", "#ef4444", 20);
+        const kp = fitPanel(titleX, 440, leftWorldX, worldW, 14);
+        drawGlassPanel(ctx, kp.x, 148, kp.w, 82, 14, "rgba(45, 12, 8, 0.95)", "rgba(18, 4, 4, 0.98)", "#ef4444", 20);
         ctx.save();
         ctx.textAlign = "center";
         ctx.fillStyle = "#fde047";
         ctx.font = "900 18px 'Cinzel', serif";
-        ctx.fillText(`🥩 ASADO + POLA · ÁCIDO ÚRICO: ${uricVal} mg/dL`, midX, 174);
+        ctx.fillText(`🥩 ASADO + POLA · ÁCIDO ÚRICO: ${uricVal} mg/dL`, kp.cx, 174, kp.w - 22);
+        const barW = kp.w - 48;
+        const barX = kp.cx - barW * 0.5;
         ctx.fillStyle = "rgba(255,255,255,0.12)";
-        ctx.fillRect(midX - 190, 188, 380, 16);
-        const mg = ctx.createLinearGradient(midX - 190, 0, midX + 190, 0);
+        ctx.fillRect(barX, 188, barW, 16);
+        const mg = ctx.createLinearGradient(barX, 0, barX + barW, 0);
         mg.addColorStop(0, "#f59e0b"); mg.addColorStop(1, "#dc2626");
         ctx.fillStyle = mg;
-        ctx.fillRect(midX - 190, 188, 380 * uricP, 16);
+        ctx.fillRect(barX, 188, barW * uricP, 16);
         ctx.fillStyle = "#fca5a5";
         ctx.font = "800 13px 'Plus Jakarta Sans', sans-serif";
-        ctx.fillText("«¡LA COSA ES MUY DIFÍCIL!» · RODILLAS AL ROJO VIVO 🔥", midX, 220);
+        ctx.fillText("«¡LA COSA ES MUY DIFÍCIL!» · RODILLAS AL ROJO VIVO 🔥", kp.cx, 220, kp.w - 22);
         ctx.restore();
         if (t >= 4.6) {
           const rx = winner.x + (loser.x - winner.facing * 75 - winner.x) * Math.min(1, (t - 4.6) / 0.8);
@@ -782,7 +843,7 @@
       } else if (type === "teleport") {
         // NATALY — TARDE COMO SIEMPRE (Rival gets bored waiting 2 hours with ZzZ & cobwebs, then Nataly arrives like a meteor!)
         const V = window.MendozaVFX;
-        const clockX = midX, clockY = 236;
+        const clockX = titleX, clockY = 236;
         if (t < 5.05) {
           // Spinning golden clock + "2 HORAS DESPUÉS..." + Nataly's classic WhatsApp excuse!
           drawVfx(ctx, "block", clockX, clockY, 175, t * 1.4, 0.42);
@@ -795,13 +856,14 @@
           ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(t * 2.1 - Math.PI / 2) * 28, Math.sin(t * 2.1 - Math.PI / 2) * 28); ctx.stroke();
           ctx.restore();
 
-          // WhatsApp excuse card from Nataly
+          // WhatsApp excuse card from Nataly (clamped to viewport!)
           if (t >= 2.0) {
-            drawGlassPanel(ctx, clockX - 235, 312, 470, 52, 12, "rgba(6,78,59,0.95)", "rgba(4,47,46,0.97)", "#34d399", 16);
+            const np = fitPanel(clockX, 470, leftWorldX, worldW, 14);
+            drawGlassPanel(ctx, np.x, 312, np.w, 52, 12, "rgba(6,78,59,0.95)", "rgba(4,47,46,0.97)", "#34d399", 16);
             ctx.textAlign = "center";
             ctx.fillStyle = "#ecfdf5";
             ctx.font = "800 17px 'Plus Jakarta Sans', sans-serif";
-            ctx.fillText(t < 3.5 ? "💬 Nataly: «Preparen café que yo llevo el pan!»" : "⏳ 2 HORAS DESPUÉS... ¡SE ENFRIÓ EL TINTO! ☕", clockX, 344);
+            ctx.fillText(t < 3.5 ? "💬 Nataly: «Preparen café que yo llevo el pan!»" : "⏳ 2 HORAS DESPUÉS... ¡SE ENFRIÓ EL TINTO! ☕", np.cx, 344, np.w - 22);
           }
 
           // Bored opponent animations: floating ZzZ, yawning bubble & cobweb lines!
@@ -811,7 +873,8 @@
           ctx.fillStyle = "#fef08a";
           ctx.font = "900 21px 'Plus Jakarta Sans', sans-serif";
           ctx.shadowColor = "rgba(0,0,0,0.95)"; ctx.shadowBlur = 8;
-          ctx.fillText(t < 3.2 ? "☕ ¿Y el pan, Nataly?..." : "💤 ZzZ... café helado...", loser.x, loser.y - 205 - zOff * 0.35);
+          const zx = Math.max(leftWorldX + 110, Math.min(leftWorldX + worldW - 110, loser.x));
+          ctx.fillText(t < 3.2 ? "☕ ¿Y el pan, Nataly?..." : "💤 ZzZ... café helado...", zx, loser.y - 205 - zOff * 0.35, maxTitleW);
           ctx.shadowBlur = 0;
           if (t >= 3.2) {
             ctx.strokeStyle = "rgba(226, 232, 240, 0.55)";
@@ -833,7 +896,7 @@
           ctx.fillStyle = "#fef08a";
           ctx.font = "900 42px 'Cinzel', serif";
           ctx.shadowColor = "#e11d48"; ctx.shadowBlur = 18;
-          ctx.fillText("¡YA LLEGUÉ CON EL PAN! 🥖⚡", midX, 184);
+          ctx.fillText("¡YA LLEGUÉ CON EL PAN! 🥖⚡", titleX, 184, maxTitleW);
           ctx.restore();
           if (V) {
             V.drawSpeedLines(ctx, worldW, arenaH - topWorldY, loser.x, loser.y - 150, "#f43f5e", 0.45, t);
@@ -845,20 +908,21 @@
       } else if (type === "books") {
         // CAMILA (PROFE) — RECUPERACIÓN EN ENERO (3D Glass Board + Explosive 0.0 Stamp!)
         const V = window.MendozaVFX;
-        const bx = midX - 230, by = 148, bw = 460, bh = 205;
+        const bp = fitPanel(titleX, 460, leftWorldX, worldW, 14);
+        const bx = bp.x, by = 148, bw = bp.w, bh = 205;
         drawGlassPanel(ctx, bx, by, bw, bh, 14, "rgba(14, 62, 46, 0.96)", "rgba(6, 30, 22, 0.98)", "#d97706", 26);
         ctx.textAlign = "center";
         ctx.fillStyle = "#e2e8f0";
         ctx.font = "800 22px 'Plus Jakarta Sans', sans-serif";
-        ctx.fillText("EXAMEN FINAL · MENDOZA KOMBAT", midX, by + 44);
+        ctx.fillText("EXAMEN FINAL · MENDOZA KOMBAT", bp.cx, by + 44, bw - 24);
         ctx.fillStyle = "#fde047";
         ctx.font = "700 18px 'Plus Jakarta Sans', sans-serif";
-        ctx.fillText("Alumno: " + loser.data.name + "  ·  Estado: PERDIDO", midX, by + 78);
+        ctx.fillText("Alumno: " + loser.data.name + "  ·  Estado: PERDIDO", bp.cx, by + 78, bw - 24);
         if (t >= 4.2) {
           ctx.fillStyle = "#ef4444";
           ctx.font = "900 44px 'Cinzel', serif";
-          ctx.fillText("REPROBADO · 0.0", midX, by + 154);
-          if (V && t < 5.1) V.drawImpactBurst(ctx, midX, by + 144, (t - 4.2) / 0.9, "#ef4444", 1.7, 1);
+          ctx.fillText("REPROBADO · 0.0", bp.cx, by + 154, bw - 24);
+          if (V && t < 5.1) V.drawImpactBurst(ctx, bp.cx, by + 144, (t - 4.2) / 0.9, "#ef4444", 1.7, 1);
         }
       } else if (type === "salchipapa" || type === "calc") {
         // DANIA — SALCHIPAPA SUPREMA CON TODAS LAS SALSAS (Raining AAA Salchipapa Platters!)
@@ -868,7 +932,7 @@
         ctx.fillStyle = "#fde047";
         ctx.font = "900 36px 'Cinzel', serif";
         ctx.shadowColor = "#ea580c"; ctx.shadowBlur = 16;
-        ctx.fillText("🍟 SALCHIPAPA SUPREMA · TODAS LAS SALSAS", midX, 170);
+        ctx.fillText("🍟 SALCHIPAPA SUPREMA · TODAS LAS SALSAS", titleX, 170, maxTitleW);
         ctx.restore();
         for (let i = 0; i < 3; i++) {
           const st = 2.0 + i * 1.0;
@@ -901,9 +965,9 @@
         ctx.font = "900 40px 'Cinzel', serif";
         ctx.shadowColor = "#ea580c";
         ctx.shadowBlur = 18;
-        ctx.fillText("2 + 2 = CHORROCIENTOS MIL", midX, 174);
+        ctx.fillText("2 + 2 = CHORROCIENTOS MIL", titleX, 174, maxTitleW);
         ctx.font = "900 112px 'Cinzel', serif";
-        ctx.fillText("∞", midX, 300);
+        ctx.fillText("∞", titleX, 300);
         ctx.shadowBlur = 0;
       } else if (type === "avengers" || type === "bunuelo") {
         // MARTÍN — ¡VENGADORES, UNIDOS! (Captain Shield + Thor Hammer Lightning Storm!)
@@ -913,7 +977,7 @@
         ctx.fillStyle = "#fde047";
         ctx.font = "900 38px 'Cinzel', serif";
         ctx.shadowColor = "#2563eb"; ctx.shadowBlur = 18;
-        ctx.fillText("🛡️ ¡VENGADORES, UNIDOS! ⚡", midX, 174);
+        ctx.fillText("🛡️ ¡VENGADORES, UNIDOS! ⚡", titleX, 174, maxTitleW);
         ctx.restore();
         const mp = Math.min(1, p * 1.15);
         const bx = winner.x + (loser.x - winner.x) * Math.min(1, mp * 1.25);
@@ -941,7 +1005,7 @@
         ctx.fillStyle = "#e9d5ff";
         ctx.font = "900 38px 'Cinzel', serif";
         ctx.shadowColor = "#9333ea"; ctx.shadowBlur = 18;
-        ctx.fillText("🏍️ RUGIDO DE MOTO · 220 KM/H 🔥", midX, 174);
+        ctx.fillText("🏍️ RUGIDO DE MOTO · 220 KM/H 🔥", titleX, 174, maxTitleW);
         ctx.restore();
         const mp = Math.min(1, Math.max(0, (t - 2.2) / 2.6));
         const startX = winner.facing === 1 ? leftWorldX - 240 : leftWorldX + worldW + 240;
@@ -984,7 +1048,7 @@
         ctx.fillStyle = "#fde047";
         ctx.font = "900 52px 'Cinzel', serif";
         ctx.shadowColor = "#0284c7"; ctx.shadowBlur = 22;
-        ctx.fillText(t >= 4.4 ? "⚽ ¡SIUUUUUUUUU! 🔥" : "🇵🇹 ¡CHILENA AL ÁNGULO!", midX, 182);
+        ctx.fillText(t >= 4.4 ? "⚽ ¡SIUUUUUUUUU! 🔥" : "🇵🇹 ¡CHILENA AL ÁNGULO!", titleX, 182, maxTitleW);
         ctx.restore();
       } else if (type === "santiago") {
         // SAMUEL — ASALTO FANTASMA (Rapid Multi-Angle Sweeping Emerald Blade Storm!)
@@ -1017,7 +1081,7 @@
         ctx.fillStyle = "#fde047";
         ctx.font = "900 34px 'Cinzel', serif";
         ctx.shadowColor = "#b45309"; ctx.shadowBlur = 14;
-        ctx.fillText("✨ PAZ ZEN · SIN ESTRÉS · CON CARIÑO ✨", midX, 174);
+        ctx.fillText("✨ PAZ ZEN · SIN ESTRÉS · CON CARIÑO ✨", titleX, 174, maxTitleW);
         ctx.restore();
       } else {
         // SAMANTHA — ¡VÁMONOS YA! EN PATINES (Neon Pink Turbo Slalom at 200 km/h!)
@@ -1034,7 +1098,7 @@
         ctx.textAlign = "center";
         ctx.shadowColor = "rgba(0,0,0,0.95)";
         ctx.shadowBlur = 12;
-        ctx.fillText("🛼 ¡VÁMONOS YA! · TENGO AFÁN · 200 KM/H", midX, 174);
+        ctx.fillText("🛼 ¡VÁMONOS YA! · TENGO AFÁN · 200 KM/H", titleX, 174, maxTitleW);
         ctx.shadowBlur = 0;
       }
       // Subtle rising embers throughout Act 2 (true viewport coordinates!)
@@ -1074,27 +1138,26 @@
         ctx.drawImage(FX.xray, winner.x - 105, winner.y - 210, 210, 210);
         ctx.restore();
       }
-      // CINEMATIC DAMAGE DRAMATIZATION REPORT CARD (besides skeleton X-Ray!)
+      // CINEMATIC DAMAGE DRAMATIZATION REPORT CARD (centered & clamped to visible mobile viewport!)
       if (t >= 7.15) {
         const dp = Math.min(1, (t - 7.15) / 0.25);
         const diag = DAMAGE_DIAGNOSIS[type] || ["IMPACTO FATAL CRÍTICO", "DAÑO TOTAL 999% · K.O. DEFINITIVO"];
-        const pw = 490, ph = 86;
-        const cx = loser.x;
-        const px = cx - pw * 0.5;
-        const py = Math.max(topWorldY + 95, 196) - (1 - dp) * 18;
+        const card = fitPanel(viewCX, 490, leftWorldX, worldW, 14);
+        const ph = 86;
+        const py = Math.max(topWorldY + 86, 178) - (1 - dp) * 18;
         ctx.save();
         ctx.globalAlpha = dp;
-        drawGlassPanel(ctx, px, py, pw, ph, 14, "rgba(32, 6, 12, 0.95)", "rgba(12, 4, 8, 0.97)", "#ef4444", 22);
+        drawGlassPanel(ctx, card.x, py, card.w, ph, 14, "rgba(32, 6, 12, 0.95)", "rgba(12, 4, 8, 0.97)", "#ef4444", 22);
         ctx.textAlign = "center";
         ctx.fillStyle = "#fca5a5";
         ctx.font = "900 13px 'Plus Jakarta Sans', sans-serif";
-        ctx.fillText("🩻 DIAGNÓSTICO DE DAÑO · IMPACTO CRÍTICO", cx, py + 23);
+        ctx.fillText("🩻 DIAGNÓSTICO DE DAÑO · IMPACTO CRÍTICO", card.cx, py + 23, card.w - 22);
         ctx.fillStyle = "#fde047";
         ctx.font = "900 21px 'Cinzel', serif";
-        ctx.fillText(diag[0], cx, py + 49);
+        ctx.fillText(diag[0], card.cx, py + 49, card.w - 22);
         ctx.fillStyle = "#e2e8f0";
         ctx.font = "700 14px 'Plus Jakarta Sans', sans-serif";
-        ctx.fillText(diag[1], cx, py + 72);
+        ctx.fillText(diag[1], card.cx, py + 72, card.w - 22);
         ctx.restore();
       }
     }

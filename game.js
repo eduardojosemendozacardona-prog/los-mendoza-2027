@@ -55,7 +55,11 @@
   const superCallout = document.getElementById("superCallout");
   const waToast = document.getElementById("waToast");
   const toastyPop = document.getElementById("toastyPop");
+  const btnSpecialTouch = document.getElementById("btnSpecialTouch");
+  const btnBlockTouch = document.getElementById("btnBlockTouch");
   const btnSuperTouch = document.getElementById("btnSuperTouch");
+  const touchPad = document.getElementById("touchPad");
+  const dpadZone = document.getElementById("dpadZone");
   const kbP2 = document.getElementById("kbP2");
 
   const winBadge = document.getElementById("winBadge");
@@ -171,7 +175,6 @@
   FIGHTERS.forEach((f) => {
     f.hasRealPhoto = true;
     const fImg = new Image();
-    fImg.onload = () => { updateMatchupUI(); renderRoster(); };
     fImg.src = f.avatar;
     faceImgs[f.id] = fImg;
 
@@ -453,8 +456,8 @@
   function resizeArena() {
     const rect = arenaWrap.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.max(300, Math.round(rect.width)) * dpr;
-    canvas.height = Math.max(200, Math.round(rect.height)) * dpr;
+    canvas.width = Math.max(1, Math.round(rect.width)) * dpr;
+    canvas.height = Math.max(1, Math.round(rect.height)) * dpr;
   }
 
   function showAnnounce(text, dur = 1.2, isBlood = false) {
@@ -617,8 +620,8 @@
     if (SFX.setDangerMode) SFX.setDangerMode(p1Danger || p2Danger);
 
     const isFinish = phase === "finish_him" && finishWinner === f1;
-    const p1Ready = f1.superMeter >= 100 || isFinish;
-    const p2Ready = f2.superMeter >= 100 || (phase === "finish_him" && finishWinner === f2);
+    const p1Ready = (f1.superMeter >= 100 && phase !== "finish_him") || isFinish;
+    const p2Ready = (f2.superMeter >= 100 && phase !== "finish_him") || (phase === "finish_him" && finishWinner === f2);
 
     hudP1Super.style.width = `${Math.min(100, f1.superMeter)}%`;
     hudP1Super.classList.toggle("ready", p1Ready);
@@ -637,6 +640,16 @@
     btnSuperTouch.classList.toggle("ready", p1Ready);
     const spSpan = btnSuperTouch.querySelector("span");
     if (spSpan) spSpan.textContent = isFinish ? "REMATE" : "SÚPER";
+
+    if (btnSpecialTouch) {
+      btnSpecialTouch.classList.toggle("ready", phase === "fight" && f1.superMeter >= 30);
+    }
+    if (btnBlockTouch) {
+      const canBreak = phase === "fight" && f1.state === "hurt" && f2.combo >= 2 && f1.superMeter >= 40;
+      btnBlockTouch.classList.toggle("breaker-ready", canBreak);
+      const blkSpan = btnBlockTouch.querySelector("span");
+      if (blkSpan) blkSpan.textContent = canBreak ? "¡ROMPER!" : "Cubrir";
+    }
 
     hudP1Dots.textContent = `${p1Wins >= 1 ? "🔥" : "○"} ${p1Wins >= 2 ? "🔥" : "○"}`;
     hudP2Dots.textContent = `${p2Wins >= 1 ? "🔥" : "○"} ${p2Wins >= 2 ? "🔥" : "○"}`;
@@ -671,7 +684,13 @@
   }
 
   function addFloater(x, y, text, color = "#fde047", size = 34) {
-    floaters.push({ x: Math.max(120, Math.min(ARENA_W - 120, x)), y, text, color, size, life: 0.92, maxLife: 0.92 });
+    let clampedX = Math.max(120, Math.min(ARENA_W - 120, x));
+    if (canvas && canvas.width > 0 && canvas.height > 0) {
+      const cam = getCameraMetrics();
+      const pad = Math.min(96, cam.worldW * 0.22);
+      clampedX = Math.max(cam.leftWorldX + pad, Math.min(cam.leftWorldX + cam.worldW - pad, clampedX));
+    }
+    floaters.push({ x: clampedX, y, text, color, size, life: 0.92, maxLife: 0.92 });
   }
 
   function spawnFirework(topWorldY = 0) {
@@ -1463,27 +1482,30 @@
     if (SFX.victoryFanfare) SFX.victoryFanfare();
   }
 
-  // Zero-black-void camera: fills 100% height on 16:9 desktop AND zoomed 88–100% height on mobile portrait + MK11 Fatality zoom!
+  // Zero-black-void camera: fills 100% on 16:9 desktop, preserves full fighter headroom on wide mobile landscape, and frames cleanly on mobile portrait!
   function getCameraMetrics() {
     const coverH = canvas.height / ARENA_H;
     const coverW = canvas.width / ARENA_W;
     const isPortrait = canvas.height > canvas.width * 1.05;
-    let scale = Math.max(coverW, coverH);
+    let scale = isPortrait
+      ? Math.max(coverW, coverH)
+      : Math.min(Math.max(coverW, coverH), coverH * 1.12);
     let focusX = ARENA_W * 0.5;
 
     if (f1 && f2) {
       focusX = (f1.x + f2.x) * 0.5;
       if (isPortrait) {
         const neededSpan = Math.abs(f1.x - f2.x) + 330;
-        const fitFightersScale = canvas.width / Math.max(neededSpan, 500);
-        scale = Math.max(coverH * 0.86, Math.min(coverH * 1.02, fitFightersScale));
+        const fitFightersScale = canvas.width / Math.max(neededSpan, 540);
+        scale = Math.max(coverH * 0.72, Math.min(coverH * 0.94, fitFightersScale));
       }
     }
 
-    // Cinematic Fatality camera zoom & focus override!
+    // Cinematic Fatality camera zoom & focus override (capped in portrait so panels & fighters never clip!)
     const camOver = FAT && FAT.getCameraOverride ? FAT.getCameraOverride() : null;
     if (camOver) {
-      scale *= camOver.zoomMul;
+      const zMul = isPortrait ? Math.min(camOver.zoomMul, 1.10) : camOver.zoomMul;
+      scale *= zMul;
       focusX = camOver.focusX;
     }
 
@@ -1839,30 +1861,18 @@
   }
 
   function drawStage(leftWorldX, topWorldY, worldW) {
-    // Seamless bright tropical Melgar blue sky extension on tall mobile screens!
-    if (topWorldY < 0) {
-      const skyGrad = ctx.createLinearGradient(0, topWorldY - 10, 0, 48);
-      skyGrad.addColorStop(0, "#3b82f6");
-      skyGrad.addColorStop(0.55, "#60a5fa");
-      skyGrad.addColorStop(1, "#93c5fd");
-      ctx.fillStyle = skyGrad;
-      ctx.fillRect(leftWorldX - 20, topWorldY - 20, worldW + 40, -topWorldY + 75);
-    }
-
-    // Main REAL Sunlit Melgar La Sultana Neighborhood Stage (Mom's house, tree & blue pool!)
+    // Main REAL Sunlit Melgar La Sultana Neighborhood Stage — seamless true cover (zero synthetic sky bands!)
     if (stageImg.complete && stageImg.naturalWidth > 0) {
-      ctx.drawImage(stageImg, 0, 0, ARENA_W, ARENA_H);
-      if (topWorldY < 0) {
-        const seamFade = ctx.createLinearGradient(0, -18, 0, 56);
-        seamFade.addColorStop(0, "rgba(147, 197, 253, 0.92)");
-        seamFade.addColorStop(0.5, "rgba(147, 197, 253, 0.35)");
-        seamFade.addColorStop(1, "rgba(147, 197, 253, 0)");
-        ctx.fillStyle = seamFade;
-        ctx.fillRect(leftWorldX - 20, -18, worldW + 40, 74);
-      }
+      const aspect = stageImg.naturalWidth / stageImg.naturalHeight;
+      const neededH = Math.max(ARENA_H, ARENA_H - Math.min(0, topWorldY) + 8);
+      const drawW = Math.max(ARENA_W, worldW + 24, neededH * aspect);
+      const drawH = Math.max(neededH, drawW / aspect);
+      const bgX = (ARENA_W - drawW) * 0.5;
+      const bgY = ARENA_H - drawH;
+      ctx.drawImage(stageImg, bgX, bgY, drawW, drawH);
     } else {
       ctx.fillStyle = "#60a5fa";
-      ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+      ctx.fillRect(leftWorldX - 20, topWorldY - 20, worldW + 40, ARENA_H - topWorldY + 40);
     }
 
     // Animated Cheering Mendoza Family Spectators along the sunlit Melgar sidewalk!
@@ -2159,16 +2169,77 @@
   });
   window.addEventListener("keyup", (e) => { keys[e.code] = false; });
 
-  // Bulletproof multi-touch Arcade Pad with Pointer Capture
-  document.querySelectorAll(".pad-btn").forEach((btn) => {
+  // Prevent long-press context menu on touch arcade pad
+  if (touchPad) {
+    touchPad.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
+
+  // Unified slide-to-switch D-pad (left thumb slides smoothly across ◀ ▶ ▲ ▼ without lifting!)
+  if (dpadZone) {
+    const dpadBtns = Array.from(dpadZone.querySelectorAll(".pad-btn"));
+    const dpadActs = ["left", "right", "jump", "crouch"];
+    const dpadPointers = new Map();
+
+    const syncDpad = () => {
+      const activeSet = new Set(dpadPointers.values());
+      dpadActs.forEach((a) => {
+        const isOn = activeSet.has(a);
+        touchState[a] = isOn;
+        if (!isOn && a in touchConsumed) touchConsumed[a] = false;
+      });
+      dpadBtns.forEach((b) => b.classList.toggle("pressed", activeSet.has(b.dataset.act)));
+    };
+
+    const registerDirTap = (act) => {
+      const now = performance.now();
+      if (act === "left") { if (now - lastTap.p1L < 250) dashQueue.p1 = -1; lastTap.p1L = now; }
+      else if (act === "right") { if (now - lastTap.p1R < 250) dashQueue.p1 = 1; lastTap.p1R = now; }
+    };
+
+    dpadZone.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      SFX.unlock();
+      const btn = e.target.closest(".pad-btn");
+      if (!btn || !dpadZone.contains(btn)) return;
+      try { dpadZone.setPointerCapture(e.pointerId); } catch (_) {}
+      const act = btn.dataset.act;
+      dpadPointers.set(e.pointerId, act);
+      registerDirTap(act);
+      syncDpad();
+    });
+
+    dpadZone.addEventListener("pointermove", (e) => {
+      if (!dpadPointers.has(e.pointerId)) return;
+      e.preventDefault();
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const btn = el ? el.closest("#dpadZone .pad-btn") : null;
+      const nextAct = btn ? btn.dataset.act : null;
+      const prevAct = dpadPointers.get(e.pointerId);
+      if (nextAct && nextAct !== prevAct) {
+        dpadPointers.set(e.pointerId, nextAct);
+        registerDirTap(nextAct);
+        syncDpad();
+      }
+    });
+
+    const onDpadUp = (e) => {
+      if (!dpadPointers.has(e.pointerId)) return;
+      e.preventDefault();
+      dpadPointers.delete(e.pointerId);
+      syncDpad();
+    };
+    dpadZone.addEventListener("pointerup", onDpadUp);
+    dpadZone.addEventListener("pointercancel", onDpadUp);
+    dpadZone.addEventListener("lostpointercapture", onDpadUp);
+  }
+
+  // Multi-touch action buttons (right side) with Pointer Capture
+  document.querySelectorAll(".pad-right .pad-btn").forEach((btn) => {
     const act = btn.dataset.act;
     const onDown = (e) => {
       e.preventDefault();
       SFX.unlock();
       try { btn.setPointerCapture(e.pointerId); } catch (_) {}
-      const now = performance.now();
-      if (act === "left") { if (now - lastTap.p1L < 250) dashQueue.p1 = -1; lastTap.p1L = now; }
-      else if (act === "right") { if (now - lastTap.p1R < 250) dashQueue.p1 = 1; lastTap.p1R = now; }
       touchState[act] = true;
       btn.classList.add("pressed");
     };
@@ -2184,9 +2255,25 @@
     btn.addEventListener("lostpointercapture", onUp);
   });
 
-  window.addEventListener("resize", () => {
-    if (screenFight.classList.contains("active")) resizeArena();
+  // Prevent stuck keys/touches when switching apps, notifications, or losing window focus
+  window.addEventListener("blur", resetInputs);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) resetInputs();
   });
+
+  // Responsive mobile resize + orientationchange + iOS/Android visualViewport changes
+  const scheduleResize = () => {
+    if (!screenFight.classList.contains("active")) return;
+    requestAnimationFrame(resizeArena);
+    setTimeout(() => {
+      if (screenFight.classList.contains("active")) resizeArena();
+    }, 150);
+  };
+  window.addEventListener("resize", scheduleResize);
+  window.addEventListener("orientationchange", scheduleResize);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", scheduleResize);
+  }
 
   function startDemoFatality() {
     SFX.unlock();
